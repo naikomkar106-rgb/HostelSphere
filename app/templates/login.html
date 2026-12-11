@@ -14,11 +14,12 @@
     <form id="login-form" method="post" action="/api/v1/auth/token">
       <label for="identifier-kind">Account type</label>
       <select id="identifier-kind" name="identifier_kind">
-        <option value="usn">Student — USN</option>
-        <option value="staff_id">Staff — Staff ID</option>
+        <option value="usn">Student</option>
+        <option value="staff_id">Staff</option>
+        <option value="admin">Administrator</option>
       </select>
-      <label for="identifier">USN or staff ID</label>
-      <input id="identifier" name="identifier" autocomplete="username" maxlength="32" required>
+      <label for="identifier">USN, staff ID or email</label>
+      <input id="identifier" name="identifier" autocomplete="username" maxlength="254" required>
       <label for="password">Password</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required>
       <button type="submit" disabled>Sign in</button>

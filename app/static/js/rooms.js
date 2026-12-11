@@ -45,6 +45,7 @@ async function api(path, method = "GET", payload) {
         options.headers = {"Content-Type": "application/json", "X-CSRF-Token": workspace.dataset.csrf};
         options.body = JSON.stringify(payload);
     }
+    if (workspace.dataset.hostel) (options.headers ||= {})["X-Hostel-Code"] = workspace.dataset.hostel;
     const response = await fetch(apiRoot + path, options);
     const result = await response.json();
     if (!response.ok) {
@@ -204,7 +205,7 @@ studentSearch.addEventListener("submit", async (event) => {
     searchButton.disabled = true;
     searchFeedback.textContent = "Searching…";
     try {
-        const response = await fetch(window.location.pathname, {
+        const response = await fetch(window.location.pathname + window.location.search, {
             credentials: "same-origin", headers: {"X-Student-Search": encodeURIComponent(term)},
         });
         if (response.redirected) throw new Error("Sign in again to search for a student.");

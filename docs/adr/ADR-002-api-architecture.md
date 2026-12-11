@@ -4,6 +4,8 @@
 
 [ADR-004](ADR-004-ai-provider-selection.md) supersedes the Gemini provider choice. The architecture below still applies.
 
+[ADR-005](ADR-005-administrator-account-management.md) extends the approved baseline to 44 versioned method and path pairs.
+
 ## Context
 
 One API supports four roles, hostel operations, simulated payments, notice publishing and two Gemini workflows. The browser uses Jinja2 pages and same-origin interactions. The human supplied the AISD Project Studio Guide Section 1.2 recommendation of 8–12 API routes.

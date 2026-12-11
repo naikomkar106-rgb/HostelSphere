@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import model_validator
 from starlette.concurrency import run_in_threadpool
 
-from app.routers.auth_dependencies import CurrentUser
+from app.routers.auth_dependencies import CurrentUser, scoped_session
 from app.routers.hostel_records import Details, Payload, Title, Warden, response
 from app.routers.rooms import PositiveInt, require_json
 from app.services.ai_generation import Language, Tone
@@ -43,8 +43,8 @@ class NoticeAssistance(Payload):
 
 @api.post("/complaint-assistance", dependencies=[Depends(require_json)])
 async def assist_complaint(payload: ComplaintAssistance, request: Request, session: CurrentUser):
-    actor = session.identity
     role = "student" if payload.mode == "draft" else "warden"
+    actor = scoped_session(request, session, (role,)).identity
     if actor.role != role or not actor.hostel_code:
         raise OperationProblem(403, "ROLE_FORBIDDEN", "Access denied.")
     assistant = request.app.state.ai

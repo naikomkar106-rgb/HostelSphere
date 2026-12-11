@@ -1,6 +1,6 @@
 # HostelSphere
 
-Phase 1 provides the FastAPI entry point, configuration, six SQLAlchemy tables, Alembic baseline and an opt-in synthetic account seed. Phase 2 adds authentication and a follow-up account-status migration. Run setup or upgrade commands only after execution is authorized.
+HostelSphere is a FastAPI and Jinja2 hostel management system with seven domain tables, including account audit history. It supports local SQLite and PostgreSQL through Alembic. The Admin release is prepared for review ahead of hosted migration.
 
 ## Local setup after approval
 
@@ -40,20 +40,25 @@ Later services must serialize student, room, complaint, visit and assessment mut
 
 The [foundation test designs](engineering_log/TEST_DESIGN_RECORDS.md) and [static inspection](engineering_log/INSPECTION_RECORDS.md) describe prepared cases and verification limits.
 
-## Phase 2 authentication preview
+## Authentication
 
 The source includes a login page at `/login` and role-specific landing views. The approved manifest adds `PyJWT>=2.15.1,<3` for signing and validation and `httpx>=0.28.1,<1` for tests using ASGI transport. Application startup and migration execution require separate authorization.
 
 Configure `AUTH_PUBLIC_ORIGIN` to the public HTTPS origin in production. With no JWT secret in local development, a new signing key is generated at app startup and local sessions expire on restart. The Phase 2 account-status migration is `0002_user_is_active`. Both login and authenticated requests read `users.is_active` from the database. Apply the migration only after execution is authorized.
 
-JSON writes require same-origin proof through Origin or Referer. Authenticated writes also require a session-bound `X-CSRF-Token`. The local UI submits JSON using JavaScript. `POST /api/v1/auth/logout` clears the browser cookie. There is no server-side revocation of a copied token. The login limit is five attempts per source IP per minute per process. Confirm trusted proxy settings and a shared limit before scaling to multiple workers.
+JSON writes require same-origin proof through Origin or Referer. Authenticated writes also require a session-bound `X-CSRF-Token`. The local UI submits JSON using JavaScript. `POST /api/v1/auth/logout` clears the browser cookie. Logout alone does not revoke a copied token. Password, activation, identifier, role and scope changes revoke all sessions for the affected account. The login limit is five attempts per source IP per minute per process. Confirm trusted proxy settings and a shared limit before scaling to multiple workers.
 
 ## Account status maintenance
 
-Each activation or deactivation requires explicit human authorization and an authorized database operator. There is no administrator role or account-management endpoint.
+Administrators manage account status through **Dashboard → User Management**. Some legacy accounts have no email and can continue signing in with their identifiers. Users select Student, Staff or Administrator before signing in with their ID or registered email.
 
-1. Before upgrade in each deployment, inventory the retired `INACTIVE_ACCOUNT_IDS` setting. If accounts are blocked, map the approved IDs to existing users and set those rows to false after the migration but before switching authentication sources. The local configuration check found no such IDs.
-2. Confirm the database and revision. Resolve the target by unique USN or staff ID and verify its ID, role and current state. In a transaction, use a parameterized update restricted to that ID and expected current state to set `is_active` to false for deactivation or true for activation. Confirm exactly one updated row before committing.
-3. Verify the committed flag and record approval, operator, scope and result. Keep credentials and hashes out of maintenance logs. Preserve inactive status before planning any downgrade.
+Wardens open **Add Student** from their dashboard. They enter the student's name, SRN or USN, email and department. Hostel is fixed to the warden's assignment. The student can enter a password privately. Subsequent changes go to the administrator after external verification. Everyone can change their own password with their current password. Account deactivation, credential resets and role/scope changes invalidate previous sessions, including after reactivation.
 
-**Academic prototype only:** A token is denied while its account is inactive. After reactivation, a previously issued, unexpired token can work again if the signing key and account binding still match. The developer accepted this limitation for the prototype. Before production use, persist a per-account revocation version and advance it atomically on deactivation. Include it in issued JWTs and check it on each authenticated request so reactivation cannot restore an old session.
+For an authorized local bootstrap, configure a private file with a disposable SQLite target, disable demo seeding, and run these commands. From PowerShell you can use the project virtual environment's Python in place of `python`. Choose your own private password at the prompt.
+
+~~~powershell
+python -m alembic upgrade 0005_account_management
+python -m app.provision_admin --env-file .env
+~~~
+
+The migration uses the normal settings precedence (process environment overrides `.env`). Confirm it points to the same database explicitly selected with `--env-file`. Sample fictional names for optional local accounts are Anaya Example (Student), Rohan Example (Warden), Mira Example (Principal), and Dev Example (HOD). Use only fictional test identities and addresses under `example.test`. For the hosted release, follow the [account rollout runbook](docs/DEPLOYMENT.md#account-management-rollout) and [role permissions](docs/ROLE_AUTHORIZATION.md).

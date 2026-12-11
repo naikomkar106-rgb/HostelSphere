@@ -1,6 +1,6 @@
 # Deployment readiness
 
-Deployment and a live Supabase connection still require separate authorization. The free Render [Blueprint](../render.yaml) builds the Python app, leaves auto-deployment off, and points the platform health check at /healthz. That plain-text operator endpoint checks database connectivity without exposing connection details or adding a versioned JSON route. [Render Blueprint](https://render.com/docs/blueprint-spec) · [Render health checks](https://render.com/docs/health-checks)
+The developer reported an existing Render deployment and Supabase schema revision 0004. The Admin release, production migration and hosted provisioning still require separate authorization. The free Render [Blueprint](../render.yaml) builds the Python app, leaves auto-deployment off, and points the platform health check at /healthz. That plain-text operator endpoint checks database connectivity without exposing connection details or adding a versioned JSON route. [Render Blueprint](https://render.com/docs/blueprint-spec) · [Render health checks](https://render.com/docs/health-checks)
 
 ## Production environment
 
@@ -32,7 +32,28 @@ python -m alembic current
 3. Apply the Blueprint and verify that the service binds to the Render port. The free Blueprint does not run migrations on build or startup. Render's pre-deploy command is available on paid web services. [Render deploys](https://render.com/docs/deploys)
 4. Verify /healthz and the expected migration revision, Secure cookie behavior under HTTPS, and authorized features with suitable non-demo test accounts. Verify Groq separately with a Free-plan project key if AI is enabled.
 
-The prototype's per-process throttling and account-reactivation JWT behavior remain documented. Review shared throttling and per-account token revocation before relying on multiple workers or a production account lifecycle. The readiness check validates database connectivity. Migration revision and live PostgreSQL concurrency require separate verification.
+The production readiness check verifies both database connectivity and the expected schema revision. Account-level session revocation supersedes the old reactivation behavior. Review per-process rate limits before adding workers. Live PostgreSQL migration and concurrency remain pending.
+
+## Account management rollout
+
+1. Keep auto-deploy paused while staging this release. The operator reported that the deployed Render service currently auto-deploys on commits. Verify the live service setting separately from the Blueprint. Rotate any previously exposed database credentials, signing secret, AI keys or other access credentials before issuing hosted accounts. Refresh dependent service settings and check that the old secrets no longer authorize access.
+2. Back up the target and verify recovery. In the reviewed release checkout, use a private production shell with the explicit TLS-enabled `DATABASE_URL`, expected `APP_ENV=production`, allowed hostel and department codes, and `ENABLE_DEMO_SEED=false`. Confirm the target and that Alembic reports `0004_attendance_settings` before migration. Run the upgrade before allowing the new app to start.
+
+~~~powershell
+python -m alembic current
+python -m alembic upgrade 0005_account_management
+python -m alembic current
+~~~
+
+3. Verify existing record counts, role/scope data, allocations and foreign-key relationships against the backup without dumping credentials. Defer any Admin/account operations until the old release is drained. Revision 0005 preserves all columns used by the old code and provides defaults for legacy inserts. The old code lacks the version checks and the Admin role. For the free Render plan, migrate from the private shell before triggering the reviewed deploy. Paid Render web services can use the migration as a pre-deploy command. [Render deploy steps](https://render.com/docs/deploys)
+4. Verify that the new service reports healthy at `/healthz`, confirms the expected HTTPS origin, and issues Secure, HttpOnly cookies. In the same private production environment, the authorized operator provisions the first Admin interactively:
+
+~~~powershell
+python -m app.provision_admin --from-environment
+~~~
+
+Type the requested confirmation only after checking the target type. Supply a verified staff ID, name and email. Enter the password and its confirmation in a private terminal. The command requires an explicit target, the current schema, and disabled demo seeding. It refuses repeated bootstrap creation. Verify Admin sign-in and use User Management for staff onboarding and for audited corrections. Wardens then handle student registration.
+5. If a code rollback is necessary before account operations, retain the additive database revision after review. After accounts or audits exist, plan recovery with the verified backup and preserve any account changes and audit history. The migration intentionally offers no destructive automatic downgrade. Production writes and Postgres concurrency need separate execution approval and evidence.
 
 ## Developer acceptance and publication
 

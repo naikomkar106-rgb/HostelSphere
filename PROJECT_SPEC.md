@@ -7,13 +7,14 @@ Traditional hostel management relies on manual registers, fragmented records and
 ## 2. User Roles
 
 - Student: Access their own records, including personal room details, fees, attendance, complaints and notices.
-- Warden: Manage assigned hostel rooms, students, attendance, visitors, complaints and notices.
+- Warden: Manage assigned hostel rooms, students, attendance, visitors, complaints and notices. Register students for their assigned hostel.
 - Principal: Read-only access to campus-wide hostel operations and statistics.
 - HOD: Read-only access to hostel records within their department.
+- Administrator: Institution-wide account management and dashboards, with explicit hostel selection for operational management.
 
 ## 3. Normal Features
 
-1. Secure login using student USNs or unique staff IDs, with role-based authorization.
+1. Secure login using the selected account type and an eligible student identifier, staff identifier or registered email, with role-based authorization.
 2. Student dashboard.
 3. Warden dashboard.
 4. Principal dashboard.
@@ -114,7 +115,7 @@ The human approved D01–D11 on 2026-12-10 (Asia/Kolkata).
 - Staff login using unique staff IDs.
 - One role per account.
 - Create demo accounts through database seeding.
-- No additional administrator role.
+- The original four-role decision is retained as historical context. The approved post-deployment administrator enhancement in Section 13 extends it.
 
 
 ### D02 — Role Permissions
@@ -209,17 +210,24 @@ The human approved G01–G03, the six-table design, the 38-endpoint baseline and
 ## 12. Phase 2 design corrections
 
 - Store account activation in `users.is_active`, non-null and true by default, with a follow-up migration that preserves the existing rows. Reject inactive users at login and during authenticated requests.
-- Include authenticated, CSRF-protected logout. The JSON API baseline is now 39 method-and-path pairs. The six application-domain tables and the remaining functional scope are retained.
+- Phase 2 included authenticated, CSRF-protected logout, bringing that baseline to 39 API pairs and six tables. The later Admin enhancement adds an audit table and account endpoints.
 - Store optional full names for all user roles. Backfill only the four reserved demo identities and keep the other names unset until supplied from an approved source.
-- Account status changes are authorized maintenance. The policy for reuse of an otherwise valid cookie after account reactivation remains for security review.
+- Account status changes require authorized administration. Section 13 supersedes the original reactivation limitation with persisted account-wide session revocation.
 
-## 13. Remaining implementation details
+## 13. Administrator and account onboarding
+
+- The initial hosted release lacked onboarding. The developer approved an Administrator role with institution-wide dashboards and account administration. Hostel operations require explicit selection of an approved hostel. Existing role permissions are preserved.
+- Administrators register staff and students, edit permitted account fields, reset passwords, manage activation and eligible role/scope assignments, and preserve at least one active administrator. Wardens can register students for their own hostel only.
+- Students use SRN or USN or registered email. Staff and administrators use their IDs or registered emails with the existing account-type selector. Account changes and password resets revoke prior sessions. A password change requires the current password.
+- Staff contact the Admin for verified corrections outside HostelSphere. There are no invitations, external email flows or automatic approvals. The first Admin is provisioned interactively by an operator. Existing account IDs, credentials and allocations remain compatible. The authorized design now has seven domain tables and 44 versioned API pairs. See [ADR-005](docs/adr/ADR-005-administrator-account-management.md).
+
+## 14. Remaining implementation details
 
 These implementation details await review.
 
 | Decision | Open design questions |
 | --- | --- |
-| D01 | Account provisioning beyond demo seeding, password resets, deactivation, and who assigns roles and access scopes within the four approved roles. |
+| D01 | Formal account recovery, audit retention and any future external identity integrations. |
 | D02 | Who maintains hostel and department assignments, and which individual fields and records the Principal and HOD may view. |
 | D03 | Transfer history and any future changes to allocation or confirmation workflow. |
 | D04 | Complaint assignment, optional lifecycle shortcuts and solution-review audit detail. |

@@ -1,4 +1,4 @@
-"""Build presentation-safe dashboard snapshots for all four roles."""
+"""Build presentation-safe dashboard snapshots including administrator totals."""
 
 from app.core.room_layout import ROOM_POSITIONS
 from app.models.base import utc_now
@@ -13,7 +13,7 @@ class DashboardService:
         self.sessions, self.hostels, self.clock = sessions, hostels, clock
 
     def read(self, actor, year=None):
-        if actor.role not in {"student", "warden", "principal", "hod"} or (
+        if actor.role not in {"student", "warden", "principal", "hod", "admin"} or (
                 actor.role in {"student", "warden"} and not actor.hostel_code
                 or actor.role == "hod" and not actor.department_code):
             raise OperationProblem(403, "ROLE_FORBIDDEN", "Access denied.")
@@ -33,6 +33,8 @@ class DashboardService:
                 self._student(records, data)
             else:
                 self._staff(records, actor, data, now)
+            if actor.role == "admin":
+                data["accounts"] = records.account_totals()
         return data
 
     @staticmethod
@@ -49,10 +51,10 @@ class DashboardService:
 
     def _staff(self, records, actor, data, now):
         students = records.student_counts()
-        rooms = records.room_counts() if actor.role in {"warden", "principal"} else {}
+        rooms = records.room_counts() if actor.role in {"warden", "principal", "admin"} else {}
         if actor.role == "warden":
             hostels = {actor.hostel_code}
-        elif actor.role == "principal":
+        elif actor.role in {"principal", "admin"}:
             hostels = set(self.hostels) | set(students) | set(rooms)
         else:
             hostels = set(students)

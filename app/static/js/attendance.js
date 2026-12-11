@@ -26,6 +26,7 @@ async function request(path, method = "GET", payload) {
         options.headers["Content-Type"] = "application/json";
         options.body = JSON.stringify(payload);
     }
+    if (main.dataset.hostel) (options.headers ||= {})["X-Hostel-Code"] = main.dataset.hostel;
     const result = await fetch(base + path, options);
     const body = await result.json();
     if (!result.ok) throw new Error(body.error?.message || "Attendance request failed.");

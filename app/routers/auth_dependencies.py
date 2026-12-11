@@ -1,6 +1,6 @@
 """HTTP authentication and CSRF dependencies for protected routes."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -60,7 +60,7 @@ def authenticate_request(request: Request) -> AuthSession | None:
     if claims is None:
         return None
     identity = request.app.state.authentication.current_identity(claims.account_id)
-    if identity is None or not security.matches_account(claims, identity.created_at):
+    if identity is None or not security.matches_account(claims, identity.created_at, identity.session_version):
         return None
     return AuthSession(identity, claims)
 
@@ -81,10 +81,23 @@ def get_current_user(request: Request) -> AuthSession:
 CurrentUser = Annotated[AuthSession, Depends(get_current_user)]
 
 
+def scoped_session(request: Request, session: AuthSession, roles) -> AuthSession:
+    if session.identity.role == "admin" and "warden" in roles and "admin" not in roles:
+        header = request.headers.getlist("x-hostel-code")
+        query = request.query_params.getlist("hostel")
+        if len(header) > 1 or len(query) > 1 or (header and query and header != query):
+            raise AuthProblem(422, "INVALID_HOSTEL_SCOPE", "Select one valid hostel.")
+        selected = (header or query or [None])[0]
+        if selected not in request.app.state.hostels:
+            raise AuthProblem(422, "INVALID_HOSTEL_SCOPE", "Select one valid hostel.")
+        return replace(session, identity=replace(session.identity, role="warden", hostel_code=selected, admin_scope=True))
+    if not has_role(session.identity, *roles):
+        raise AuthProblem(403, "ROLE_FORBIDDEN", "Access denied.")
+    return session
+
+
 def require_roles(*roles: Role):
-    def check_role(session: CurrentUser) -> AuthSession:
-        if not has_role(session.identity, *roles):
-            raise AuthProblem(403, "ROLE_FORBIDDEN", "Access denied.")
-        return session
+    def check_role(request: Request, session: CurrentUser) -> AuthSession:
+        return scoped_session(request, session, roles)
 
     return check_role

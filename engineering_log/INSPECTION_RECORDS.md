@@ -1,5 +1,14 @@
 # Inspection Records
 
+## Administrator and onboarding — static inspection
+
+- Inspected `app/routers/accounts.py`, `app/routers/auth_dependencies.py`, `app/repositories/accounts.py` and the domain actor checks. Admin operations preserve origin and CSRF checks, use exact allowlisted hostel scope and record the authenticated administrator. A warden cannot use Admin endpoints or register staff.
+- Inspected `app/services/account_management.py` and `app/repositories/account_management.py`. Bootstrap and account updates are transactional. Scope changes are rejected if allocations or linked records exist. Password, activation, identifier, role or scope changes invalidate account sessions. The last-admin count is checked while changes are serialized.
+- Inspected `migrations/versions/0005_account_management.py` and `migrations/env.py`. Legacy users are compatible with default NULL email and version zero. The SQLite rebuild preserves rows and checks FK integrity before commit. PostgreSQL SQL compiles offline. Live PostgreSQL application, lock behavior and concurrent rollout are pending human release verification.
+- Implementation choices include lowercase ASCII contact storage, legacy ID-compatible login with generic rejection of ambiguous matches, an audit table with no contact/credential values, no destructive downgrade, and operator-only first bootstrap followed by authorized role promotion. Historic accounts remain addressable by their original IDs.
+- An initial automated test run exposed test-fixture issues (rate-limit source and a naïve test timestamp). The test corrections preserve production authorization and validation. The initial Bandit warnings concerned the success response key, which was replaced by conventional empty HTTP 204 responses. No scanner suppressions were added.
+- The final Bandit run completed with no findings, reported 63 files and 4,822 lines, and skipped no tests or exclusions. An isolated Alembic check found no schema drift. `/healthz` returned 200 at the expected revision and 503 with the older revision marker. The retained database digest was unchanged.
+
 ## Design inspection — six-table database specification
 
 **Scope:** [DATA_MODEL_SPEC.md](../docs/DATA_MODEL_SPEC.md), including DB01–DB12 and the additional human finding. This was a document inspection.

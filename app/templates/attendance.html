@@ -11,7 +11,8 @@
 </head>
 <body>
 <header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code or identity.department_code or "Campus" }}</span></header>
-<main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
+<main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code }} · <a href="/home">Change hostel</a></p>{% endif %}
   <h1>Attendance</h1>
   <p id="attendance-feedback" role="status" aria-live="polite"></p>
   {% if identity.role == "warden" %}

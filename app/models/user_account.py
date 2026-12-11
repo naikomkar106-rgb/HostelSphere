@@ -1,6 +1,6 @@
 """UserAccount database model."""
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, UniqueConstraint, true
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, UniqueConstraint, text, true
 from sqlalchemy.orm import mapped_column
 
 from app.models.base import Base, BcryptHash, IdentityTimestamp, UTCDateTime
@@ -10,7 +10,7 @@ class UserAccount(IdentityTimestamp, Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(
-            "role IN ('student', 'warden', 'principal', 'hod')",
+            "role IN ('student', 'warden', 'principal', 'hod', 'admin')",
             name="ck_users_role",
         ),
         CheckConstraint(
@@ -24,7 +24,7 @@ class UserAccount(IdentityTimestamp, Base):
             (
                 "(role = 'student' AND hostel_code IS NOT NULL AND department_code IS NOT NULL) OR (role = 'warden' "
                 "AND hostel_code IS NOT NULL AND department_code IS NULL) OR (role = 'hod' AND hostel_code IS NULL "
-                "AND department_code IS NOT NULL) OR (role = 'principal' AND hostel_code IS NULL AND "
+                "AND department_code IS NOT NULL) OR (role IN ('principal', 'admin') AND hostel_code IS NULL AND "
                 "department_code IS NULL)"
             ),
             name="ck_users_scope",
@@ -88,12 +88,17 @@ class UserAccount(IdentityTimestamp, Base):
             "length(trim(confirmed_room_type)) > 0 AND length(confirmed_room_type) <= 12",
             name="ck_users_text_confirmed_room_type",
         ),
+        CheckConstraint("email = lower(trim(email)) AND length(email) BETWEEN 3 AND 254", name="ck_users_email"),
+        CheckConstraint("session_version >= 0", name="ck_users_session_version"),
+        UniqueConstraint("email", name="uq_users_email"),
         UniqueConstraint("usn", name="uq_users_usn"),
         UniqueConstraint("staff_id", name="uq_users_staff_id"),
         Index("ix_users_room_id", "room_id"),
     )
 
     role = mapped_column(String(12), nullable=False)
+    email = mapped_column(String(254), nullable=True)
+    session_version = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     full_name = mapped_column(String(120), nullable=True)
     is_active = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     usn = mapped_column(String(32), nullable=True)

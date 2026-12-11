@@ -15,9 +15,13 @@ Work one module at a time. Before implementation, explain the proposed change us
 | 7 — Deployment | Git and GitHub, Supabase PostgreSQL, Render hosting, environment variables, production migrations and live application verification. | Phase 6 verification, explicit authorization for external accounts, deployment and production migration, and configured secrets. | Verify builds, migration outcome, HTTPS and Secure cookies, health, role-scoped smoke checks, and absence of committed secrets or personal data. | Prompt and approval records, deployment Inspection and Review Records, verification evidence, actual ASCR changes and genuine debugging entries. |
 | 8 — AISD submission | Complete Engineering Logs, README and API documentation, AI-use disclosure, Engineering Defence preparation and final project ZIP. | Approved prior deliverables and completed academic and release review. | Check ZIP contents, reproducible setup, links and disclosures. Verify academic record minimums against real evidence and ensure secrets and personal data are excluded. | Final Review Record, prompt and inspection index, Test Design and genuine Debugging Records, three ADRs, ASCR and AI-use disclosure. |
 
+## Post-deployment enhancement — Administrator and onboarding
+
+Implement operator-led provisioning, scoped registration, account management and session revocation. Dependencies are the deployed Phase 2 security controls and 0004 attendance schema. Local verification reported 211 regression cases and 14 Chromium workflows passing, together with a clean security audit and offline PostgreSQL SQL compilation. Before rollout, review the audit and migration, take a verified production backup and approve the release order. Live PostgreSQL application and hosted provisioning are separately gated. See [ADR-005](adr/ADR-005-administrator-account-management.md) and the [deployment runbook](DEPLOYMENT.md#account-management-rollout).
+
 ## Phase 2 security carryovers
 
-- The academic prototype can accept a previously issued, unexpired JWT again after account reactivation. Logout clears the browser cookie. Before production, follow [ADR-003](adr/ADR-003-authentication-authorization.md) and invalidate old JWTs with a persisted per-account revocation version.
+- The Admin enhancement supersedes prototype token reuse on reactivation via account-level session versions. Logout only clears the browser cookie. Per-session denylisting remains a future design decision.
 - Login throttling is five attempts per source IP within 60 seconds per process. Cross-worker enforcement and trusted proxy configuration remain deployment review items.
 
 ## Academic evidence gates

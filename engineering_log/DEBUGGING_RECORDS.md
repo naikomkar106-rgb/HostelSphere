@@ -1,5 +1,11 @@
 # Debugging Records
 
+## Post-deployment onboarding gap and verification findings
+
+The developer reported a working production deployment without provisioned user accounts. The old role constraint and the lack of self-service or authorized operator onboarding explained the gap. This is a scope/specification discovery, not a previously failed runtime test. Administrator and onboarding functionality was subsequently authorized by the developer and documented in ADR-005.
+
+The first 11-case Admin verification run recorded 9 passes and two new fixture failures. Both HTTP test clients shared the simulated IP, causing an expected 429 on the sixth login, and the role/scope history fixture supplied a naïve timestamp to the UTC ORM type. Distinct simulated client IPs and an explicitly UTC fixture fixed the tests. The next full suite passed 210 cases in 72.14 seconds. The first security run reported two B105 warnings on boolean success fields; the password endpoints were simplified to HTTP 204 and the repeated Bandit scan reported zero findings without suppressions. A later extension of the Admin scope test sent an API GET to the HTML fee page path and correctly received 404. The test was corrected to use `/api/v1/fee-assessments`, with route diagnostics on failure. These observations do not change the earlier deployed baseline.
+
 ## DBG-001 — Valid visitor checkout correction rejected
 
 **Status:** Root cause confirmed by source inspection. Proposed fix awaits human review. Application, migration and test sources were left unchanged.

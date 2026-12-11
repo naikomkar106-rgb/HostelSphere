@@ -63,6 +63,12 @@
         const metrics = data.metrics;
         const student = data.role === "student";
         const hod = data.role === "hod";
+        if (data.accounts) {
+            const counts = data.accounts;
+            cards(panel("User accounts"), [["Total users", counts.total], ["Students", counts.student],
+                ["Wardens", counts.warden], ["Principals", counts.principal], ["HODs", counts.hod],
+                ["Administrators", counts.admin], ["Active", counts.active], ["Inactive", counts.inactive]]);
+        }
         if (student) {
             const profile = panel("Room and allocation");
             const identity = element("p", (data.profile.full_name || "Student") + " · " + data.profile.usn);
@@ -78,7 +84,7 @@
             }
             cards(panel("My attendance"), [["Effective present records", metrics.present_records]]);
         } else {
-            cards(panel(data.role === "principal" ? "Campus overview" : "Student overview"),
+            cards(panel(["principal", "admin"].includes(data.role) ? "Campus overview" : "Student overview"),
                 [["Active students", metrics.students], ["Allocated students", metrics.allocated], ["Unallocated students", metrics.unallocated]]);
             const allocation = panel(hod ? "Department room allocations" : "Hostel occupancy");
             if (!hod) {

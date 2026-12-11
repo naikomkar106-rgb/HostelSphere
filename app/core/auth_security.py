@@ -37,12 +37,12 @@ class SessionSecurity:
         self._csrf_key = hmac.digest(secret, b"hostelsphere/csrf/v1", "sha256")
         self._account_key = hmac.digest(secret, b"hostelsphere/account/v1", "sha256")
 
-    def _account_version(self, account_id: int, created_at: str) -> str:
-        return hmac.new(self._account_key, f"{account_id}:{created_at}".encode("ascii"),
+    def _account_version(self, account_id: int, created_at: str, session_version: int = 0) -> str:
+        return hmac.new(self._account_key, f"{account_id}:{created_at}:{session_version}".encode("ascii"),
                         hashlib.sha256).hexdigest()
 
-    def issue(self, account_id: int, created_at: str) -> tuple[str, SessionClaims]:
-        claims = SessionClaims(account_id, token_hex(16), self._account_version(account_id, created_at))
+    def issue(self, account_id: int, created_at: str, session_version: int = 0) -> tuple[str, SessionClaims]:
+        claims = SessionClaims(account_id, token_hex(16), self._account_version(account_id, created_at, session_version))
         now = int(time())
         token = jwt.encode(
             {"sub": str(account_id), "jti": claims.session_id, "av": claims.account_version, "iat": now,
@@ -73,8 +73,8 @@ class SessionSecurity:
             return None
         return SessionClaims(int(subject), session_id, version)
 
-    def matches_account(self, claims: SessionClaims, created_at: str) -> bool:
-        return hmac.compare_digest(claims.account_version, self._account_version(claims.account_id, created_at))
+    def matches_account(self, claims: SessionClaims, created_at: str, session_version: int = 0) -> bool:
+        return hmac.compare_digest(claims.account_version, self._account_version(claims.account_id, created_at, session_version))
 
     def csrf_token(self, claims: SessionClaims) -> str:
         message = f"{claims.account_id}:{claims.session_id}".encode("ascii")

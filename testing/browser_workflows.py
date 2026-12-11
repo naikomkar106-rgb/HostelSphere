@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
+from secrets import token_urlsafe
 import re
 from time import monotonic
 from traceback import extract_tb
@@ -20,7 +21,8 @@ API = "/api/v1"
 SCREENSHOT_MASK = (
     "input, textarea, select, #password-output, #qr-manual, #attendance-qr, #attendance-camera, "
     "#fee-history, #fee-receipt, #fee-qr, #records-list, #attendance-roster, #student-results, "
-    "#host-results, #allocation-feedback, #room-feedback, #records-feedback, [data-dashboard-private]"
+    "#host-results, #allocation-feedback, #room-feedback, #records-feedback, [data-dashboard-private], "
+    "#account-list, #selected-account"
 )
 
 
@@ -61,7 +63,7 @@ class Workflow:
         self.operation = None
         self.browser_errors = []
 
-    def login(self, actor, *, location=None):
+    def login(self, actor, *, location=None, credentials=None):
         context = self.browser.new_context(viewport={"width": 1330, "height": 960})
         self.exit_stack.callback(context.close)
         if location:
@@ -89,10 +91,10 @@ class Workflow:
         self.operation = f"{actor}: open signed-out root and find sign-in form"
         page.goto(self.origin + "/")
         self.expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
-        kind, identifier, role, *_ = ROLES[actor]
+        kind, identifier, role, *_ = credentials or ROLES[actor]
         page.locator("#identifier-kind").select_option(kind)
         page.locator("#identifier").fill(identifier)
-        page.locator("#password").fill(self.password)
+        page.locator("#password").fill(credentials[3] if credentials else self.password)
         self.operation = f"{actor}: submit credentials"
         page.get_by_role("button", name="Sign in").click()
         self.operation = f"{actor}: wait for authenticated /home"
@@ -419,10 +421,96 @@ def security(w):
             "A read-only principal could create a notice.")
 
 
+def register_account(w, page, role, identifier, email, *, department=None, password=None):
+    password = password or w.password
+    if role is not None:
+        page.locator("#create-role").select_option(role)
+    page.locator("#create-name").fill("Fictional Resident" if role is None else "Fictional Staff Member")
+    page.locator("#create-identifier").fill(identifier)
+    page.locator("#create-email").fill(email)
+    if department:
+        page.locator("#create-department").select_option(department)
+    page.locator("#create-password").fill(password)
+    page.locator("#create-confirmation").fill(password)
+    page.get_by_role("button", name="Register account").click()
+    w.expect(page.locator("#registration-feedback")).to_have_text("Account registered.")
+
+
+def admin_creates_staff(w):
+    page = w.login("admin")
+    w.expect(page.get_by_role("heading", name="User accounts")).to_be_visible()
+    page.locator("#management-hostel").select_option("OTHER-HOSTEL")
+    page.get_by_role("button", name="Manage rooms").click()
+    w.expect(page.get_by_role("heading", name="Room management")).to_be_visible()
+    w.room(page, "G1", 1, "attached")
+    page.get_by_role("link", name="Change hostel").click()
+    page.get_by_role("link", name="User Management").click()
+    register_account(w, page, "principal", "UI-PRINCIPAL", "principal@example.test")
+    page.locator("#account-search").fill("PRINCIPAL@EXAMPLE.TEST")
+    page.get_by_role("button", name="Search", exact=True).click()
+    w.expect(page.locator("#account-list li")).to_have_count(1)
+    w.expect(page.locator("#account-list")).to_contain_text("UI-PRINCIPAL")
+
+
+def warden_registers_student(w):
+    page = w.login("warden")
+    page.get_by_role("link", name="Add Student").click()
+    register_account(w, page, None, "UI-RESIDENT", "resident@example.test", department="DEMO-DEPT")
+    w.expect(page.locator("#create-role")).to_have_count(0)
+    w.expect(page.get_by_text("Hostel DEMO-HOSTEL")).to_be_visible()
+    w.goto(page, "/warden/rooms")
+    page.locator("#student-usn").fill("UI-RESIDENT")
+    page.locator("#find-student").click()
+    w.expect(page.locator("#student-results")).to_contain_text("Fictional Resident")
+
+
+def registered_student_login(w):
+    page = w.login("warden")
+    page.get_by_role("link", name="Add Student").click()
+    register_account(w, page, None, "UI-RESIDENT", "resident@example.test", department="DEMO-DEPT")
+    page = w.login("student", credentials=("usn", "RESIDENT@EXAMPLE.TEST", "student", w.password))
+    w.expect(page.locator("#dashboard")).to_contain_text("Fictional Resident")
+    w.expect(page.locator("#dashboard")).to_contain_text("You have no allocated room.")
+
+
+def admin_resets_password_and_status(w):
+    admin = w.login("admin")
+    staff = w.login("principal")
+    w.goto(admin, "/admin/users")
+    admin.locator("#account-search").fill(ROLES["principal"][1])
+    admin.get_by_role("button", name="Search", exact=True).click()
+    admin.get_by_role("button", name=re.compile(ROLES["principal"][1])).click()
+    updated = token_urlsafe(24)
+    admin.locator("#reset-password").fill(updated)
+    admin.locator("#reset-confirmation").fill(updated)
+    admin.get_by_role("button", name="Reset password").click()
+    w.expect(admin.locator("#edit-feedback")).to_contain_text("Previous sessions have been revoked.")
+    w.goto(staff, "/home")
+    staff.wait_for_url("**/login")
+    admin.locator("#edit-active").uncheck()
+    admin.get_by_role("button", name="Save account").click()
+    w.expect(admin.locator("#edit-feedback")).to_have_text("Account updated.")
+    staff.locator("#identifier-kind").select_option("staff_id")
+    staff.locator("#identifier").fill(ROLES["principal"][1])
+    staff.locator("#password").fill(updated)
+    staff.get_by_role("button", name="Sign in").click()
+    w.expect(staff.locator("#auth-feedback")).to_have_text("Invalid login credentials.")
+    admin.locator("#edit-active").check()
+    admin.get_by_role("button", name="Save account").click()
+    w.expect(admin.locator("#edit-feedback")).to_have_text("Account updated.")
+    staff.locator("#password").fill(updated)
+    staff.get_by_role("button", name="Sign in").click()
+    staff.wait_for_url("**/home")
+    w.expect(staff.locator('#dashboard[data-role="principal"]')).to_be_visible()
+    w.page = admin
+
+
 CASES = {
     "authentication": authentication, "rooms": rooms, "room-name-search": rooms_name_search,
     "complaints": complaints, "visitors": visitors, "attendance": attendance,
     "fees": fees, "notices": notices, "security": security, "dashboards": dashboards,
+    "admin-creates-staff": admin_creates_staff, "warden-registers-student": warden_registers_student,
+    "registered-student-login": registered_student_login, "admin-reset-and-status": admin_resets_password_and_status,
 }
 
 
@@ -447,12 +535,13 @@ def update_report(report):
         rows.append(f"| {name} | {item['state']} | {item.get('operation') or '—'} | {evidence} |")
     if report.get("blocker"):
         rows.extend(["", f"Runner blocker `{report['blocker']}`."])
-    regression = EVIDENCE / "regression.txt"
+    admin_regression = EVIDENCE / "regression-admin.txt"
+    regression = admin_regression if admin_regression.is_file() else EVIDENCE / "regression.txt"
     if regression.is_file():
         raw = regression.read_bytes()
         encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8"
         lines = raw.decode(encoding, errors="replace").splitlines()
-        if lines and re.fullmatch(r"\d+ passed in \d+(?:\.\d+)?s", lines[-1].strip()):
+        if lines and re.fullmatch(r"\d+ passed in \d+(?:\.\d+)?s(?: \([\d:]+\))?", lines[-1].strip()):
             rows.extend(["", f"Latest regression result from the linked output: `{lines[-1].strip()}`."])
     rows.extend(["", "The developer’s earlier run reported 9 TimeoutErrors in 78.84s. All screenshots showed signed-in dashboards. The shared helper expected `/home/{role}` although login opened `/home`.", "",
                  "The first corrected run confirmed authentication, then stopped on a Windows sharing violation during fixture cleanup. The harness now closes the Uvicorn server and its database pool before deleting the temporary database.", "",
@@ -461,7 +550,7 @@ def update_report(report):
                  "- [Developer timeout run and original screenshots](browser-results-developer-9-timeouts.json)",
                  "- [First corrected run and cleanup interruption](browser-results-cleanup-failure.json)",
                  "- [Earlier verification evidence](REPORT-previous-verification.md)",
-                 "- [Latest regression output](regression.txt)",
+                 f"- [Latest regression output]({regression.name})",
                  "- [Current Groq verification](live-groq.json)",
                  "- [Historical Gemini evidence](live-gemini.json)", ""])
     (EVIDENCE / "REPORT.md").write_text("\n".join(rows), encoding="utf-8")

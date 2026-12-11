@@ -1,5 +1,13 @@
 # Review Records
 
+## Administrator account management — release review
+
+The developer reported the existing Render/Supabase deployment at revision 0004 without onboarding and authorized account management. ADR-005 documents this scope change. Added release deliverables include the operator bootstrap, explicit Admin hostel selection, account version checks, and a credential-free audit trail. The previous verified baseline remains separately attributed to the developer. The developer's new production review and rollout authorization are pending.
+
+Agent verification for this batch: 211 regression cases passed, 14 Chromium workflows passed, SQLite migration and FK checks passed in isolation, PostgreSQL SQL compiled offline, dependencies passed, the secret scan reported zero findings across 168 files, and Bandit found zero issues. The seven-table and 44-operation counts were confirmed through the migrated schema and OpenAPI. The retained SQLite file was unchanged. Evidence is summarized in the [verification report](../testing_evidence/REPORT.md).
+
+Use the [deployment runbook](../docs/DEPLOYMENT.md#account-management-rollout) for the ordering and commands. Keep auto-deploy paused, rotate any previously exposed credentials, verify an authorized backup, migrate first, deploy and drain old code, and then provision the first hosted administrator. Process-local throttling, cookie-only logout, and live PostgreSQL transaction and locking verification remain documented limits.
+
 ## RR-002 — Phase 2 authentication and authorization
 
 **Status:** Implementation complete and automated regression passed. Developer closeout review and browser verification of the corrected root URL remain pending. Phase 3 has not started.

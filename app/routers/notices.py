@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import StrictBool, StringConstraints, model_validator
 
 from app.routers.auth import PRIVATE
-from app.routers.auth_dependencies import CurrentUser
+from app.routers.auth_dependencies import CurrentUser, scoped_session
 from app.routers.hostel_records import Payload, Proof, Title, Warden, render_page, response
 from app.routers.rooms import Cursor, PageSize, ResourceId, require_json
 
@@ -47,12 +47,12 @@ class Approval(Payload):
 @api.get("")
 def list_notices(request: Request, session: CurrentUser, state: State | None = None,
                  limit: PageSize = 20, cursor: Cursor = None):
-    return response(request.app.state.notices.list(session.identity, state, limit, cursor))
+    return response(request.app.state.notices.list(scoped_session(request, session, ('student', 'warden', 'principal', 'hod')).identity, state, limit, cursor))
 
 
 @api.get("/{notice_id}")
 def read_notice(notice_id: ResourceId, request: Request, session: CurrentUser):
-    return response({"data": request.app.state.notices.read(session.identity, notice_id)})
+    return response({"data": request.app.state.notices.read(scoped_session(request, session, ('student', 'warden', 'principal', 'hod')).identity, notice_id)})
 
 
 @api.post("", status_code=201, dependencies=[Depends(require_json)])

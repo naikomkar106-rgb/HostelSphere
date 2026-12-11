@@ -17,6 +17,7 @@ let intentVersion = 0;
 
 async function request(path = "", {method = "GET", data, term} = {}) {
     const headers = {};
+    if (workspace.dataset.hostel) headers["X-Hostel-Code"] = workspace.dataset.hostel;
     if (method !== "GET") headers["X-CSRF-Token"] = workspace.dataset.csrf;
     if (term) headers["X-Fee-Student-Search"] = encodeURIComponent(term);
     if (data) headers["Content-Type"] = "application/json";

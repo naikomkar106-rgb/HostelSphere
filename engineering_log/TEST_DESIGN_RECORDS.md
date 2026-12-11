@@ -1,5 +1,13 @@
 # Test Design Records
 
+## Administrator and onboarding verification design
+
+`tests/test_account_management.py` exercises explicit one-time provisioning, authentication by identifier or case-insensitive email, ambiguous legacy login, account type and warden restrictions, Admin hostel selection and cross-hostel isolation, checkbox activation and password reset/change, bcrypt 72-byte boundaries, duplicate email and ID rejection, captured-session revocation, last-admin protection under contention, audit rows, legacy users and notice FK preservation on SQLite, and PostgreSQL migration SQL compilation. Original automated tests remain unchanged.
+
+`testing/browser_workflows.py` retains the ten original headless Chromium workflows and adds Admin staff creation (including explicit hostel management), warden student registration, registered-student email login, and Admin password reset plus deactivation/reactivation. All fixtures are synthetic. Browser screenshot masks cover account listing and credential inputs. Live PostgreSQL and hosted provisioning require separately approved verification.
+
+Agent execution: the final `python -B -m pytest tests -q --tb=short --color=no` run used a unique workspace-local temporary directory and reported **211 passed in 45.06 seconds**. `python -B -m testing.browser_workflows` reported **14 passed, zero failed and zero skipped in 96.49 seconds** with Playwright 1.66.0. `python -B -m alembic upgrade 0004_attendance_settings:0005_account_management --sql` exited zero against an offline-only PostgreSQL configuration. The previous developer-reported 192 regression, 10 Chromium and 10 live Groq checks retain their separate attribution.
+
 ## TD-001 — Configuration and baseline migration
 
 **Status:** Prepared. Human inspection and execution pending. Tests use temporary SQLite files and render PostgreSQL migration SQL offline in memory. No PostgreSQL server is contacted by the suite.

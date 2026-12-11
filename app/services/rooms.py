@@ -162,7 +162,7 @@ class RoomService:
             repository.add(room)
             return RoomView.from_room(room, 0)
 
-        return self._write(actor.id, hostel, operation)
+        return self._write(actor, operation)
 
     def edit(self, actor: Identity, room_id: int, fields: dict) -> RoomView:
         hostel = self._hostel(actor, "warden")
@@ -183,7 +183,7 @@ class RoomService:
                 setattr(room, field, value)
             return RoomView.from_room(room, occupied)
 
-        return self._write(actor.id, hostel, operation)
+        return self._write(actor, operation)
 
     def confirm(self, actor: Identity, student_id: int, *, room_id: int | None = None,
                 preferred_room_type: str | None = None, confirmed_room_type: str | None = None) -> dict:
@@ -224,16 +224,16 @@ class RoomService:
                 "confirmed_room_type": student.confirmed_room_type,
             }
 
-        return self._write(actor.id, hostel, operation)
+        return self._write(actor, operation)
 
-    def _write(self, actor_id: int, hostel: str, operation: Callable[[RoomRepository], T]) -> T:
+    def _write(self, actor: Identity, operation: Callable[[RoomRepository], T]) -> T:
         for attempt in range(3):
             try:
                 with self._sessions.begin() as session:
                     if session.get_bind().dialect.name == "sqlite":
                         session.connection().exec_driver_sql("BEGIN IMMEDIATE")
                     repository = RoomRepository(session)
-                    if not repository.warden_in_hostel(actor_id, hostel):
+                    if not repository.permitted_actor(actor):
                         raise RoomProblem(403, "ROLE_FORBIDDEN", "Access denied.")
                     result = operation(repository)
                 return result

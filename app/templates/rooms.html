@@ -9,8 +9,9 @@
   <script src="{{ url_for('static', path='js/rooms.js') }}" defer></script>
 </head>
 <body>
-  <header class="masthead"><a href="/home/warden">HostelSphere</a><span>KLE Technological University</span></header>
-  <main class="room-workspace" data-csrf="{{ csrf_token }}">
+  <header class="masthead"><a href="/home">HostelSphere</a><span>KLE Technological University</span></header>
+  <main class="room-workspace" data-csrf="{{ csrf_token }}" data-hostel="{{ hostel if admin_scope else '' }}">
+    {% if admin_scope %}<p>Administrator · Hostel {{ hostel }} · <a href="/home">Change hostel</a></p>{% endif %}
     <header class="room-heading">
       <div><p class="hostel-name">{{ hostel }}</p><h1>Room management</h1></div>
       <button type="button" id="refresh-rooms">Refresh</button>

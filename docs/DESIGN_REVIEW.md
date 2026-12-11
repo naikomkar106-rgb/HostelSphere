@@ -1,6 +1,6 @@
 # HostelSphere AISD design review
 
-**Status:** The human approved G01–G03, all three ADRs and the six-table database design. The original 38-endpoint baseline was amended to 39 by developer-approved logout. Phase 2 account-status and test corrections await execution approval.
+**Status:** The human approved G01–G03, all three ADRs and the six-table database design. The original 38-endpoint baseline was amended to 39 by developer-approved logout. The account-management extension is covered by [ADR-005](adr/ADR-005-administrator-account-management.md).
 
 | Area | Agent document verification |
 | --- | --- |
@@ -15,6 +15,10 @@
 | SQLite and Supabase PostgreSQL | The documentation defines FK enforcement, portable types and transaction strategies for allocation, assessments, payments, reopening and checkout. These are design claims awaiting runtime verification. |
 | Render readiness | Render and Supabase are deployment targets. Production configuration, migrations, runtime health and smoke checks belong to Phase 7. |
 
-## Implementation handoff
+## Administrator and onboarding review
+
+The operator bootstrap, Admin account operations and warden registration use existing login protection and audited account transactions. The service protects historic room and hostel references and checks the version of the writer's session inside the transaction. The Admin dashboard uses live query-backed account and operations totals. Explicit hostel selection keeps operational resource IDs scoped, and separate protections remain on student-only endpoints. There are seven tables and 44 versioned operations. SQLite migration preservation and offline PostgreSQL compilation are tested. Live PostgreSQL, the hosted health check, rollout ordering and operator provisioning retain a human release gate. See [account rollout](DEPLOYMENT.md#account-management-rollout) and the [verification report](../testing_evidence/REPORT.md).
+
+## Historical implementation handoff
 
 The three prior design blockers are resolved in the documents. Preserve the approved scope. Phase 2 migration and execution require explicit approval. Technical choices such as geofence centers, fallback verifiers, audit retention, academic-year boundaries, thresholds and production configuration remain phase-level work. The [engineering logs](../engineering_log/TEST_DESIGN_RECORDS.md) retain the human-reported foundation results. No Phase 2 runtime result is recorded. See the [implementation roadmap](IMPLEMENTATION_PLAN.md).

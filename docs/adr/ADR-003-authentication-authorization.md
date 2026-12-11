@@ -4,6 +4,8 @@
 
 [ADR-004](ADR-004-ai-provider-selection.md) supersedes the Gemini provider choice. The security controls below still apply.
 
+[ADR-005](ADR-005-administrator-account-management.md) extends the original role set and supersedes the prototype account-reactivation limitation. Security-sensitive account changes now advance a database-backed session version. Single-session logout still clears the browser cookie, and throttling remains process-local.
+
 ## Context
 
 Students authenticate by USN. Staff use unique staff IDs. Sensitive records and state-changing requests require consistent protection in a same-origin Jinja2 application.

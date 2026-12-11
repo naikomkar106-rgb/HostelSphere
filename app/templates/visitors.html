@@ -10,7 +10,8 @@
 </head>
 <body>
   <header class="masthead"><a href="/home/warden">HostelSphere</a><span>{{ identity.hostel_code }}</span></header>
-  <main class="records-workspace" data-module="visitors" data-role="warden" data-csrf="{{ csrf_token }}">
+  <main class="records-workspace" data-module="visitors" data-role="warden" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code }} · <a href="/home">Change hostel</a></p>{% endif %}
     <h1>Visitors</h1>
     <section class="records-panel">
       <h2>Record entry</h2>

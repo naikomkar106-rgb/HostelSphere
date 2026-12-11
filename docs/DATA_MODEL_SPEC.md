@@ -1,10 +1,10 @@
 # HostelSphere relational data model specification
 
-**Status:** DB01–DB12, the nullable room relationship, the six-table design and G01–G03 are human-approved. The developer approved database-backed account activation during Phase 2. The follow-up migration awaits execution approval.
+**Status:** DB01–DB12, the nullable room relationship, the six-table design and G01–G03 are human-approved. The developer approved database-backed account activation during Phase 2. The developer authorized the post-deployment Admin enhancement and seventh audit table. Revision 0005 is prepared. Production migration awaits separate approval.
 
 ## 1. Field conventions
 
-All six tables have the following fields. Types are SQLAlchemy-compatible names. **NN** means non-nullable, **Y** means nullable, **UQ** means unique, and **FK** means foreign key. An optional field defaults to NULL to represent absence or inapplicability. Required fields have no default unless listed. The service validates and trims required text and rejects blank values. FKs restrict deletion unless a future retention policy authorizes another behavior.
+All seven tables have the following fields. Types are SQLAlchemy-compatible names. **NN** means non-nullable, **Y** means nullable, **UQ** means unique, and **FK** means foreign key. An optional field defaults to NULL to represent absence or inapplicability. Required fields have no default unless listed. The service validates and trims required text and rejects blank values. FKs restrict deletion unless a future retention policy authorizes another behavior.
 
 | Field | Type | Null | Key, default and reason |
 | --- | --- | --- | --- |
@@ -17,23 +17,25 @@ All six tables have the following fields. Types are SQLAlchemy-compatible names.
 
 | Field | Type | Null | Key, default or constraint |
 | --- | --- | --- | --- |
-| role | String(12) | NN | Check student, warden, principal or hod. Require explicit selection. |
-| full_name | String(120) | Y | Optional display name for all four roles. Missing names stay NULL. |
+| role | String(12) | NN | Check student, warden, principal, hod or admin. Require explicit selection. |
+| full_name | String(120) | Y | Optional display name for all five roles. Missing names stay NULL. |
+| email | String(254) | Y | Unique, normalized to lowercase by the service and checked at storage. Existing accounts default to NULL. |
+| session_version | Integer | NN | Defaults to zero in ORM and database. Nonnegative. Advances on security-sensitive changes to invalidate cookies. |
 | is_active | Boolean | NN | Default true in the ORM and database. Checked at login and on every protected request. |
 | usn | String(32) | Y | UQ. Required for students only. |
 | staff_id | String(32) | Y | UQ. Required for staff only. |
 | password_hash | String(255) | NN | bcrypt hash supplied by authentication service |
-| department_code | String(32) | Y | Validated code. Required for students and HODs, NULL for wardens and the Principal. |
-| hostel_code | String(32) | Y | Validated code. Required for students and wardens, NULL for HODs and the Principal. |
+| department_code | String(32) | Y | Validated code. Required for students and HODs, NULL for wardens, the Principal and Admins. |
+| hostel_code | String(32) | Y | Validated code. Required for students and wardens, NULL for HODs, the Principal and Admins. |
 | room_id | Integer | Y | FK rooms.id. Default NULL. A non-NULL value is allowed only for students and must reference an existing room. |
 | preferred_room_type | String(12) | Y | Student-only. Default NULL. Check attached or non_attached. Independent of room_id. |
 | confirmed_room_type | String(12) | Y | Student-only. Default NULL until warden confirmation. Check attached or non_attached. |
 | room_type_confirmed_by | Integer | Y | Self-FK users.id. Required with confirmed type and confirmation timestamp. |
 | room_type_confirmed_at | DateTime(timezone=False) | Y | Server UTC. Required with confirmed type and confirmer. |
 
-**Checks and relationships.** Exactly one of USN and staff ID is present, in the branch appropriate to the role. A student has one hostel and department even before room allocation. A warden has one hostel, an HOD has one department, and the Principal has campus-wide read-only access. A database check requires NULL room_id for staff. Confirmation type, confirmer and time must be all NULL or all present. The service validates the confirmer's warden role and hostel. Allocation and transfer must match the student's hostel and confirmed type. Preference is informational and can differ from confirmation. Reject changes that would leave an occupied room inconsistent with the confirmed type. Historical assessments remain fixed. The service normalizes login identifiers consistently before lookup and insertion. Format and case policy remain open.
+**Checks and relationships.** Exactly one of USN and staff ID is present, in the branch appropriate to the role. A student has one hostel and department even before room allocation. A warden has one hostel, an HOD has one department, and the Principal has campus-wide read-only access. A database check requires NULL room_id for staff. Confirmation type, confirmer and time must be all NULL or all present. The service validates the confirmer's warden assignment or explicit Admin hostel. An Admin account stores no assigned hostel. Allocation and transfer must match the student's hostel and confirmed type. Preference is informational and can differ from confirmation. Reject changes that would leave an occupied room inconsistent with the confirmed type. Historical assessments remain fixed. The service normalizes login identifiers consistently before lookup and insertion. Format and case policy remain open.
 
-**Account lifecycle.** Revision 0002_user_is_active adds the flag after the already-applied foundation revision. Existing accounts remain active by default, with IDs and relationships preserved. Changes require authorized maintenance. See the [account-status procedure](../README.md#account-status-maintenance) and the [authentication ADR](adr/ADR-003-authentication-authorization.md).
+**Account lifecycle.** Revision 0002 added activation. Revision 0005 preserves IDs, bcrypt hashes, roles, status and relationships, adds email and session version, and expands the role/scope checks. PostgreSQL changes constraints in place. SQLite rebuilds users transactionally and checks all foreign keys before commit. The last active administrator and role/scope changes are protected in the account service. SQLite serializes writes and PostgreSQL uses a transaction advisory lock plus row locks. See [ADR-005](adr/ADR-005-administrator-account-management.md).
 
 **Privacy.** Exclude password hashes from API responses, dashboard queries, application logs and AI input. USNs and staff IDs are private identifiers. Seed demo accounts with generated or operator-supplied secrets through the configured environment, retaining only their hashes.
 
@@ -186,6 +188,17 @@ One language per notice row. The baseline can publish a single row. A self-refer
 
 For read-only oversight, the Principal sees active publications across campus. The HOD sees an active publication if the target hostel has an active student in the HOD's department. This uses current roster membership because the notice has hostel-level targeting. A scoped warden can approve a draft they authored. Approval and publication are recorded together under the notice lock after the server checks the digest of the reviewed content. Withdrawal retains the approved content and timestamps.
 
+### AccountAudit — account_audits
+
+| Field | Type | Null | Key, default or constraint |
+| --- | --- | --- | --- |
+| actor_id | Integer | Y | FK users.id, restrict delete. Null only for operator bootstrap. |
+| target_id | Integer | NN | FK users.id, restrict delete. Indexed for audit review. |
+| action | String(24) | NN | Check bootstrap, create, edit, reset or password_change. |
+| details | JSON | NN | Field names and relevant role/scope/status transitions only. Never holds password, hash, email, name or identifier values. |
+
+Each event has one target and zero or one actors. Successful account writes and their events commit together. The application exposes no update or deletion of audit rows. Audit data stays separate from hostel operational records.
+
 ## 3. Relationships and cardinalities
 
 Validated hostel codes group rooms, users, complaints, activities, ledger entries and notices. Department codes group students and HODs. These scopes have no foreign keys. A user has zero or one room, and only students can have rooms. A room has zero or more current students, bounded by capacity. Accounts can own many complaints or ledger entries, participate in many activity rows, and author or review multiple notices as their role allows. Complaint reviewer and resolver, activity student, notice approver and notice predecessor links are optional as specified above. Attendance-to-session, correction-to-attendance and payment-to-assessment links are mandatory for their row kinds.
@@ -210,6 +223,8 @@ erDiagram
     USERS ||--o{ NOTICES : authors
     USERS o|--o{ NOTICES : approves
     NOTICES o|--o| NOTICES : supersedes
+    USERS o|--o{ ACCOUNT_AUDITS : acts
+    USERS ||--o{ ACCOUNT_AUDITS : is_subject
 ```
 
 ## 4. Database constraints and business rules
@@ -261,6 +276,8 @@ Database checks cover row shape and value domains. They cannot by themselves pro
 | Privacy and branding | Redaction and verification rules, local audit and retention, and authorization for specific KLE logos. Apply the charcoal-and-red theme. |
 
 ## 8. Model count and scope trade-offs
+
+The original six operational models remain. The seventh model holds account administration events because they can span the institution and have different privacy and retention requirements from hostel activities.
 
 Exactly six application-domain tables are approved. Notice is a justified deviation from the AISD three-to-five-model recommendation. Language, review, publication and withdrawal form a distinct lifecycle, and published content persists. Merging notices into hostel events would mix document content with operational records and make workflow constraints and access harder to follow.
 

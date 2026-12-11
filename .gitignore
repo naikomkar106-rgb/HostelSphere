@@ -40,3 +40,7 @@ trace.zip
 /testing_evidence/*
 !/testing_evidence/REPORT.md
 !/testing_evidence/GROQ_CUTOVER.md
+
+*.log
+
+*.log

@@ -4,6 +4,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.models import Complaint, HostelActivity, Room, UserAccount
+from app.repositories.accounts import AccountRepository
 
 
 class HostelRecords:
@@ -12,10 +13,7 @@ class HostelRecords:
         self.postgres = session.get_bind().dialect.name == "postgresql"
 
     def permitted_actor(self, actor):
-        return self.session.scalar(select(UserAccount.id).where(
-            UserAccount.id == actor.id, UserAccount.role == actor.role,
-            UserAccount.hostel_code == actor.hostel_code, UserAccount.is_active.is_(True),
-        )) is not None
+        return AccountRepository(self.session).permitted_actor(actor, lock=True)
 
     def save(self, entity):
         self.session.add(entity)

@@ -13,6 +13,7 @@ let aiVersion = 0;
 
 async function request(path = "", method = "GET", data) {
     const headers = {};
+    if (workspace.dataset.hostel) headers["X-Hostel-Code"] = workspace.dataset.hostel;
     if (method !== "GET") headers["X-CSRF-Token"] = workspace.dataset.csrf;
     if (data) headers["Content-Type"] = "application/json";
     const result = await fetch(base + path,
@@ -140,6 +141,7 @@ if (warden) {
             const result = await fetch("/api/v1/ai/notice-assistance", {
                 method: "POST", credentials: "same-origin", headers: {
                     "Content-Type": "application/json", "X-CSRF-Token": workspace.dataset.csrf,
+                    ...(workspace.dataset.hostel ? {"X-Hostel-Code": workspace.dataset.hostel} : {}),
                 }, body: JSON.stringify({topic: topic || undefined, instructions: instructions || undefined,
                     language: current.language, tone: byId("notice-ai-tone").value}),
             });

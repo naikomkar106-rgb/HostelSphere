@@ -2,6 +2,8 @@
 
 **Status:** Accepted. The human explicitly approved this ADR in the final design request.
 
+[ADR-005](ADR-005-administrator-account-management.md) extends this baseline with account fields and the seventh application table, account audit history.
+
 ## Context
 
 HostelSphere needs durable, scoped records on SQLite locally and Supabase PostgreSQL in deployment. The human approved six application-domain tables under DB01–DB12. An unallocated student still belongs to a hostel and department.

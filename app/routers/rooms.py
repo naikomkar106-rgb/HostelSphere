@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from app.core.room_layout import FLOORS, ROOM_POSITIONS
 from app.routers.auth import PAGE_HEADERS, PRIVATE, templates
-from app.routers.auth_dependencies import AuthProblem, AuthSession, authenticate_request, require_roles
+from app.routers.auth_dependencies import AuthProblem, AuthSession, authenticate_request, require_roles, scoped_session
 from app.services.rooms import RoomProblem
 
 api = APIRouter(prefix="/api/v1", tags=["rooms"])
@@ -22,7 +22,8 @@ def warden_rooms(request: Request) -> Response:
     session = authenticate_request(request)
     if session is None:
         return RedirectResponse("/login", status_code=303, headers=PRIVATE)
-    if session.identity.role != "warden" or not session.identity.hostel_code:
+    session = scoped_session(request, session, ("warden",))
+    if not session.identity.hostel_code:
         raise AuthProblem(403, "ROLE_FORBIDDEN", "Access denied.")
     usn = request.headers.get("x-student-usn")
     search = request.headers.get("x-student-search")
@@ -52,7 +53,8 @@ def warden_rooms(request: Request) -> Response:
     proof = request.app.state.session_security.csrf_token(session.claims)
     return templates.TemplateResponse(
         request, "rooms.html", context={"floors": floors, "position_count": len(ROOM_POSITIONS),
-                                         "hostel": session.identity.hostel_code, "csrf_token": proof},
+                                         "hostel": session.identity.hostel_code, "admin_scope": session.identity.admin_scope,
+                                         "csrf_token": proof},
         headers=PAGE_HEADERS,
     )
 

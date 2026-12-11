@@ -9,12 +9,13 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import literal_column, select, table
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.auth_security import LoginRateLimiter, SessionSecurity
 from app.core.config import get_settings
-from app.core.database import build_engine, build_session_factory
+from app.core.database import SCHEMA_REVISION, build_engine, build_session_factory
+from app.routers.accounts import api as account_api, pages as account_pages
 from app.routers.ai import api as ai_api
 from app.routers.attendance import api as attendance_api, pages as attendance_pages
 from app.routers.dashboard import api as dashboard_api
@@ -24,6 +25,7 @@ from app.routers.auth import api, auth_error_response, pages
 from app.routers.auth_dependencies import AuthProblem, origin_of
 from app.routers.hostel_records import api as records_api, pages as records_pages
 from app.routers.rooms import api as room_api, pages as room_pages
+from app.services.account_management import AccountManagement
 from app.services.authentication import AuthenticationService
 from app.services.ai_assistance import AiAssistance
 from app.services.ai_generation import AiGenerationService
@@ -54,7 +56,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     engine = build_engine(settings)
     try:
         application.state.engine = engine
+        application.state.production = production
         application.state.session_factory = build_session_factory(engine, settings)
+        application.state.hostels = settings.hostels
+        application.state.departments = settings.departments
+        application.state.accounts = AccountManagement(application.state.session_factory, settings.hostels, settings.departments)
         application.state.authentication = AuthenticationService(application.state.session_factory)
         application.state.rooms = RoomService(application.state.session_factory, key)
         application.state.complaints = ComplaintService(application.state.session_factory, key)
@@ -91,6 +97,10 @@ def health(request: Request) -> PlainTextResponse:
     try:
         with request.app.state.engine.connect() as connection:
             connection.execute(select(1)).scalar_one()
+            if request.app.state.production and connection.execute(
+                select(literal_column('version_num')).select_from(table('alembic_version'))
+            ).scalars().all() != [SCHEMA_REVISION]:
+                return PlainTextResponse("unavailable", status_code=503, headers=headers)
     except SQLAlchemyError:
         return PlainTextResponse("unavailable", status_code=503, headers=headers)
     return PlainTextResponse("ok", headers=headers)
@@ -104,6 +114,8 @@ def create_app() -> FastAPI:
     application.add_exception_handler(OperationProblem, handle_operation_problem)
     application.add_api_route("/healthz", health, methods=["GET"], include_in_schema=False)
     application.include_router(api)
+    application.include_router(account_api)
+    application.include_router(account_pages)
     application.include_router(room_api)
     application.include_router(room_pages)
     application.include_router(records_api)

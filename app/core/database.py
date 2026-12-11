@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 
+SCHEMA_REVISION = "0005_account_management"
+
 
 class ScopedSession(Session):
     """Session for application writes governed by configured scope allowlists."""

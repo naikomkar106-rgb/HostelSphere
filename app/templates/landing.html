@@ -16,12 +16,14 @@
       <header class="dashboard-brand"><a href="/home">HostelSphere</a><small>KLE Technological University</small></header>
       <nav class="dashboard-nav" aria-label="HostelSphere">
         <a href="/home" aria-current="page">Dashboard</a>
-        {% if identity.role == 'warden' %}<a href="{{ url_for('warden_rooms') }}">Manage hostel rooms</a>{% endif %}
+        {% if identity.role == 'admin' %}<a href="/admin/users">User Management</a>{% endif %}
+        {% if identity.role == 'warden' %}<a href="/warden/students/new">Add Student</a><a href="{{ url_for('warden_rooms') }}">Manage hostel rooms</a>{% endif %}
         {% if identity.role in ('student', 'warden') %}<a href="{{ url_for('complaints_page') }}">Complaints</a>{% endif %}
-        <a href="{{ url_for('attendance_page') }}">Attendance</a>
+        {% if identity.role != 'admin' %}<a href="{{ url_for('attendance_page') }}">Attendance</a>{% endif %}
         {% if identity.role == 'warden' %}<a href="{{ url_for('visitors_page') }}">Visitors</a>{% endif %}
         {% if identity.role in ('student', 'warden') %}<a href="{{ url_for('fee_page') }}">Hostel fees</a>{% endif %}
-        <a href="{{ url_for('notice_page') }}">Notices</a>
+        {% if identity.role != 'admin' %}<a href="{{ url_for('notice_page') }}">Notices</a>{% endif %}
+        <a href="/account/password">Change password</a>
       </nav>
       <form id="logout-form" method="post" action="/api/v1/auth/logout" data-csrf="{{ csrf_token }}">
         <button type="submit" disabled>Sign out</button>
@@ -44,6 +46,27 @@
           <button type="submit" disabled>Refresh dashboard</button>
         </form>
       </header>
+      {% if identity.role == 'admin' %}
+      <section class="dashboard-panel">
+        <h2>Manage a hostel</h2>
+        <form class="dashboard-filter" method="get">
+          <label for="management-hostel">Hostel</label>
+          <select name="hostel" id="management-hostel" required>
+            <option value="">Choose a hostel</option>
+            {% for hostel in hostels %}<option>{{ hostel }}</option>{% endfor %}
+          </select>
+          <button formaction="/warden/rooms">Manage rooms</button>
+          <button formaction="/attendance">Attendance</button>
+          <button formaction="/complaints">Complaints</button>
+          <button formaction="/warden/visitors">Visitors</button>
+          <button formaction="/fees">Fees</button>
+          <button formaction="/notices">Notices</button>
+        </form>
+      </section>
+      {% endif %}
+      {% if identity.role in ('admin', 'warden', 'principal', 'hod') %}
+      <p>Contact the administrator for account corrections. Wardens should verify subsequent requests outside HostelSphere.</p>
+      {% endif %}
       <p id="dashboard-status" role="status" aria-live="polite">Loading dashboard…</p>
       <div id="dashboard-content" aria-busy="true"></div>
       <noscript>Enable JavaScript to load current dashboard data.</noscript>

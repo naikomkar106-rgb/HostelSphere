@@ -24,6 +24,7 @@ async function request(url, method = "GET", payload, headers = {}) {
         options.headers = {...headers, "Content-Type": "application/json", "X-CSRF-Token": workspace.dataset.csrf};
         options.body = JSON.stringify(payload);
     }
+    if (workspace.dataset.hostel) options.headers["X-Hostel-Code"] = workspace.dataset.hostel;
     const response = await fetch(url, options);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error?.message || "Unable to complete the request.");
@@ -235,7 +236,8 @@ if (mode === "visitors") {
         }
         try {
             const response = await fetch("/warden/rooms", {
-                credentials: "same-origin", headers: {"X-Student-USN": value},
+                credentials: "same-origin", headers: {"X-Student-USN": value,
+                    ...(workspace.dataset.hostel ? {"X-Hostel-Code": workspace.dataset.hostel} : {})},
             });
             const doc = new DOMParser().parseFromString(await response.text(), "text/html");
             const result = doc.querySelector("[data-student-lookup]");

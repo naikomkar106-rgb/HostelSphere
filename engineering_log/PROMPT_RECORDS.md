@@ -1,5 +1,9 @@
 # Prompt Records
 
+## Administrator and user management authorization
+
+The developer reported the hosted app has no provisioned accounts after deploying revision `0004_attendance_settings`. The current conversation records authorization for the fifth role, administrator account management, scoped warden student registration, email login, session revocation, operator bootstrap, forward migration, isolated verification and deployment documentation. Email integrations remain excluded. The developer prohibited push, Render deployment, hosted migration and modification of retained databases. Reported pre-change baseline: 192 regression cases, 10 Chromium workflows and 10 live Groq checks. The detailed source is the current developer message headed “Administrator Role and User Account Management.”
+
 ## Requirements clarification and approval
 
 - Approval date: **2026-12-10** (Asia/Kolkata, workspace local date). The approval is the human message reproduced below.

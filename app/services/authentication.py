@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.models import UserAccount
 from app.repositories.accounts import AccountRepository, IdentifierKind
 
-Role = Literal["student", "warden", "principal", "hod"]
-ROLES = frozenset(("student", "warden", "principal", "hod"))
+Role = Literal["student", "warden", "principal", "hod", "admin"]
+ROLES = frozenset(("student", "warden", "principal", "hod", "admin"))
 INVALID_PASSWORD = b"invalid-input-for-bcrypt"
 
 
@@ -23,6 +23,8 @@ class Identity:
     department_code: str | None
     created_at: str = ""
     full_name: str | None = None
+    session_version: int = 0
+    admin_scope: bool = False
 
 
 class AuthenticationService:
@@ -36,7 +38,7 @@ class AuthenticationService:
         return Identity(
             account.id, cast(Role, account.role), account.hostel_code, account.department_code,
             account.created_at.isoformat(timespec="microseconds"),
-            account.full_name,
+            account.full_name, account.session_version,
         )
 
     def authenticate(self, kind: IdentifierKind, identifier: str, password: str) -> Identity | None:

@@ -33,6 +33,7 @@ ROLES = {
     "other": ("staff_id", "BROWSER-OTHER", "warden", "OTHER-HOSTEL", None, "Sample Other Warden"),
     "principal": ("staff_id", "BROWSER-PRINCIPAL", "principal", None, None, "Sample Principal"),
     "hod": ("staff_id", "BROWSER-HOD", "hod", None, "DEMO-DEPT", "Sample HOD"),
+    "admin": ("admin", "BROWSER-ADMIN", "admin", None, None, "Sample Administrator"),
 }
 
 
@@ -84,11 +85,11 @@ def isolated_database(origin, *, key="", model=DEFAULT_GROQ_MODEL):
             password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=4)).decode()
             with sessions.begin() as session:
                 for kind, identifier, role, hostel, department, name in ROLES.values():
-                    session.add(UserAccount(**{kind: identifier}, role=role, full_name=name, hostel_code=hostel,
+                    session.add(UserAccount(**{"usn" if kind == "usn" else "staff_id": identifier}, role=role, full_name=name, hostel_code=hostel,
                                             department_code=department, password_hash=password_hash))
             with sessions() as session:
                 users = {kind: session.scalar(select(UserAccount.id).where(
-                    getattr(UserAccount, actor[0]) == actor[1])) for kind, actor in ROLES.items()}
+                    getattr(UserAccount, "usn" if actor[0] == "usn" else "staff_id") == actor[1])) for kind, actor in ROLES.items()}
             with engine.connect() as conn:
                 revision = conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
                 assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1

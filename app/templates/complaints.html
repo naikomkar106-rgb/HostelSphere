@@ -10,7 +10,8 @@
 </head>
 <body>
   <header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code }}</span></header>
-  <main class="records-workspace" data-module="complaints" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
+  <main class="records-workspace" data-module="complaints" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code }} · <a href="/home">Change hostel</a></p>{% endif %}
     <h1>Complaints</h1>
     {% set categories = [('electrical', 'Electrical'), ('plumbing', 'Plumbing'), ('cleanliness', 'Cleanliness'),
        ('internet', 'Internet'), ('furniture', 'Furniture'), ('safety', 'Safety'), ('other', 'Other')] %}

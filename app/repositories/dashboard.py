@@ -13,6 +13,16 @@ class DashboardRecords:
     def __init__(self, session, actor):
         self.session, self.actor = session, actor
 
+    def account_totals(self):
+        counts = {key: 0 for key in ("student", "warden", "principal", "hod", "admin", "active", "inactive", "total")}
+        query = select(UserAccount.role, UserAccount.is_active, func.count()).group_by(
+            UserAccount.role, UserAccount.is_active)
+        for role, active, count in self.session.execute(query):
+            counts[role] += count
+            counts["active" if active else "inactive"] += count
+            counts["total"] += count
+        return counts
+
     def subjects(self):
         query = select(UserAccount.id).where(UserAccount.role == "student", UserAccount.is_active.is_(True))
         if self.actor.role == "student":

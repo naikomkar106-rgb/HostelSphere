@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, load_only
 
 from app.core.room_layout import ROOM_ORDER, ROOM_POSITIONS, SHARING_CAPACITIES
 from app.models import Room, UserAccount
+from app.repositories.accounts import AccountRepository
 
 RoomPosition = tuple[int, int, str, int]
 
@@ -79,11 +80,8 @@ class RoomRepository:
                     break
         return matches
 
-    def warden_in_hostel(self, account_id: int, hostel: str) -> bool:
-        return self.session.scalar(select(UserAccount.id).where(
-            UserAccount.id == account_id, UserAccount.role == "warden",
-            UserAccount.is_active.is_(True), UserAccount.hostel_code == hostel,
-        )) is not None
+    def permitted_actor(self, actor) -> bool:
+        return AccountRepository(self.session).permitted_actor(actor, lock=True)
 
     def locked_rooms(self, hostel: str, room_ids: set[int]) -> dict[int, Room]:
         if not room_ids:

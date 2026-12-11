@@ -31,7 +31,7 @@ class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
 
     identifier_kind: IdentifierKind
-    identifier: str = Field(max_length=32)
+    identifier: str = Field(max_length=254)
     password: SecretStr = Field(max_length=256)
 
 
@@ -65,7 +65,7 @@ def login(payload: LoginRequest, request: Request) -> JSONResponse:
     if identity is None:
         raise AuthProblem(401, "INVALID_CREDENTIALS", "Invalid login credentials.")
     security = request.app.state.session_security
-    token, claims = security.issue(identity.id, identity.created_at)
+    token, claims = security.issue(identity.id, identity.created_at, identity.session_version)
     response = JSONResponse({"data": {"expires_in": SESSION_SECONDS,
                                       "csrf_token": security.csrf_token(claims)}}, headers=PRIVATE)
     response.set_cookie(
@@ -117,7 +117,7 @@ def render_landing(request: Request, role: Role | None = None) -> Response:
         raise AuthProblem(403, "ROLE_FORBIDDEN", "Access denied.")
     return templates.TemplateResponse(
         request, "landing.html",
-        context={"identity": session.identity,
+        context={"identity": session.identity, "hostels": sorted(request.app.state.hostels),
                  "csrf_token": request.app.state.session_security.csrf_token(session.claims)},
         headers=PAGE_HEADERS,
     )

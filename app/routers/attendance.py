@@ -8,7 +8,7 @@ from pydantic import Field, SecretStr, model_validator
 
 from app.routers.auth import PAGE_HEADERS
 from app.routers.hostel_records import Details, Payload, Student, Warden, render_page, response
-from app.routers.auth_dependencies import CurrentUser
+from app.routers.auth_dependencies import CurrentUser, scoped_session
 from app.routers.rooms import Cursor, PageSize, PositiveInt, ResourceId, require_json
 
 api = APIRouter(prefix="/api/v1/attendance", tags=["attendance"])
@@ -54,7 +54,7 @@ class Correction(Payload):
 @api.get("/sessions")
 def list_sessions(request: Request, session: CurrentUser, state: Literal["open", "closed"] | None = None,
                   limit: PageSize = 20, cursor: Cursor = None):
-    return response(request.app.state.attendance.sessions_list(session.identity, state, limit, cursor))
+    return response(request.app.state.attendance.sessions_list(scoped_session(request, session, ('student', 'warden', 'principal', 'hod')).identity, state, limit, cursor))
 
 
 @api.post("/sessions", status_code=201, dependencies=[Depends(require_json)])
@@ -90,7 +90,7 @@ def check_password(session_id: ResourceId, payload: PasswordCheckin, request: Re
 def read_attendance(request: Request, session: CurrentUser,
                     session_id: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
                     roster: bool = False, limit: PageSize = 20, cursor: Cursor = None):
-    return response(request.app.state.attendance.history(session.identity, session_id, roster, limit, cursor))
+    return response(request.app.state.attendance.history(scoped_session(request, session, ('student', 'warden', 'principal', 'hod')).identity, session_id, roster, limit, cursor))
 
 
 @api.post("/records/{attendance_id}/corrections", status_code=201, dependencies=[Depends(require_json)])

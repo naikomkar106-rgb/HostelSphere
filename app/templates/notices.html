@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notices | HostelSphere</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
+  <script src="{{ url_for('static', path='js/notices.js') }}" defer></script>
+</head>
+<body>
+<header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code or identity.department_code or "Campus" }}</span></header>
+<main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
+  <h1>Notices</h1>
+  <p id="notice-feedback" role="status" aria-live="polite"></p>
+  {% if identity.role == "warden" %}
+  <section class="records-panel">
+    <h2 id="notice-editor-heading">Create draft</h2>
+    <details id="notice-ai-panel">
+      <summary>AI Generate Notice</summary>
+      <label for="notice-ai-topic">Notice topic</label>
+      <input id="notice-ai-topic" maxlength="200" placeholder="For example, planned maintenance">
+      <label for="notice-ai-detail">Important information</label>
+      <textarea id="notice-ai-detail" rows="3" maxlength="4000"></textarea>
+      <label for="notice-ai-tone">Tone</label>
+      <select id="notice-ai-tone">
+        <option value="professional">Professional</option><option value="formal">Formal</option>
+        <option value="friendly">Friendly</option><option value="concise">Concise</option>
+      </select>
+      <p>Choose the language below. Add exact dates, times and other details to the draft after generation.</p>
+      <button type="button" id="notice-ai-generate" disabled>Generate AI draft</button>
+      <button type="button" id="notice-ai-manual" hidden>Restore manual draft</button>
+      <p id="notice-ai-feedback" class="feedback" role="status" aria-live="polite"></p>
+    </details>
+    <form id="notice-editor" method="post">
+      <label for="notice-title">Title</label>
+      <input id="notice-title" maxlength="200" required>
+      <label for="notice-language">Language</label>
+      <select id="notice-language">
+        <option value="en">English</option><option value="hi">Hindi</option>
+        <option value="mr">Marathi</option><option value="kn">Kannada</option>
+      </select>
+      <label for="notice-body">Content</label>
+      <textarea id="notice-body" rows="6" maxlength="12000" required></textarea>
+      <button type="submit" id="save-notice" disabled>Save draft</button>
+      <button type="button" id="cancel-edit" hidden>Cancel edit</button>
+    </form>
+  </section>
+  {% endif %}
+  <section class="records-panel">
+    <h2>{{ "Notice history" if identity.role == "warden" else "Published notices" }}</h2>
+    <div class="records-controls">
+      {% if identity.role == "warden" %}
+      <div><label for="notice-state">Status</label><select id="notice-state">
+        <option value="">All notices</option><option value="draft">Drafts</option>
+        <option value="published">Published</option><option value="withdrawn">Withdrawn</option>
+      </select></div>
+      {% endif %}
+      <button type="button" id="notice-refresh">Refresh</button>
+    </div>
+    <div id="notice-list"></div>
+    <button type="button" id="notice-more" hidden>Load more</button>
+  </section>
+  <noscript>Enable JavaScript to load notices.</noscript>
+</main>
+</body>
+</html>

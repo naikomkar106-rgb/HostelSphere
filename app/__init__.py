@@ -1,0 +1,1 @@
+"""HostelSphere application package."""

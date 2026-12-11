@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: hostelsphere
+    runtime: python
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_DEMO_SEED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: HOSTEL_CODES
+        sync: false
+      - key: DEPARTMENT_CODES
+        sync: false
+      - key: AUTH_PUBLIC_ORIGIN
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b

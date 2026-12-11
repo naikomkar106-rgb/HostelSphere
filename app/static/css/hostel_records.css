@@ -1,0 +1,23 @@
+.masthead a { color: #fff; text-decoration: none; font-weight: 750; }
+.records-workspace { width: min(62rem, calc(100% - 2rem)); margin: 2rem auto 4rem; }
+.records-panel, .record {
+  background: #fff; border: 1px solid #dedcdb; border-radius: .5rem; padding: 1rem;
+}
+.records-panel { margin-bottom: 1rem; }
+.records-panel h2, .record h3 { margin-top: 0; }
+.records-controls { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; }
+.records-controls label { display: block; }
+.records-controls input, .records-controls select { margin: .25rem 0 0; }
+.records-workspace button { width: auto; justify-self: start; }
+.records-workspace textarea { box-sizing: border-box; width: 100%; padding: .65rem; font: inherit; }
+.record { margin-block: .7rem; border-left: .25rem solid #a9182c; }
+.record p { margin: .5rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.record form { margin-top: .75rem; }
+#host-results input { width: auto; margin-right: .55rem; }
+#host-results .student-match { display: flex; align-items: baseline; }
+#records-feedback { overflow-wrap: anywhere; }
+#fee-pay[hidden] { display: none; }
+#complaint-ai-approval { width: auto; margin-right: .4rem; }
+#complaint-original-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+#notice-ai-panel { margin-bottom: 1rem; }
+#notice-ai-panel > summary { cursor: pointer; }

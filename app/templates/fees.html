@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fees | HostelSphere</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
+  <script src="{{ url_for('static', path='js/fees.js') }}" defer></script>
+</head>
+<body>
+<header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code }}</span></header>
+<main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
+  <h1>Hostel fees</h1>
+  <p id="fee-feedback" role="status" aria-live="polite"></p>
+  {% if identity.role == "warden" %}
+  <section class="records-panel">
+    <h2>Annual assessments</h2>
+    <p>Attached bathroom ₹80,000. Non-attached bathroom ₹70,000. Sharing capacity has no effect on the fee.</p>
+    <form class="records-controls" id="fee-search" method="post">
+      <div><label for="fee-year">Academic year start</label><input id="fee-year" type="number" min="1" max="9999" required></div>
+      <div><label for="fee-term">Student USN or name</label><input id="fee-term" maxlength="120"></div>
+      <div><label for="fee-state">Payment status</label><select id="fee-state">
+        <option value="">All students</option><option value="unassessed">Unassessed</option>
+        <option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Fully paid</option>
+      </select></div>
+      <button type="submit" disabled data-enable>Search</button>
+    </form>
+    <dl class="records-controls">
+      <div><dt>Hostel assessed</dt><dd id="fee-assessed">—</dd></div>
+      <div><dt>Recorded payments</dt><dd id="fee-paid">—</dd></div>
+      <div><dt>Outstanding</dt><dd id="fee-balance">—</dd></div>
+    </dl>
+  </section>
+  {% else %}
+  <p>All payments are simulated. No money moves.</p>
+  {% endif %}
+  <section class="records-panel">
+    <h2>{{ "Students" if identity.role == "warden" else "My assessments" }}</h2>
+    <div id="fee-list"></div>
+    <button type="button" id="fee-more" hidden>Load more</button>
+  </section>
+  <section class="records-panel" id="fee-detail" hidden>
+    <h2 id="fee-detail-title">Payment history</h2>
+    <div id="fee-history"></div>
+    <button type="button" id="fee-history-more" hidden>Load more payments</button>
+    {% if identity.role == "student" %}
+    <form class="records-controls" id="fee-pay" method="post">
+      <div><label for="fee-amount">Amount in rupees</label><input id="fee-amount" inputmode="decimal" maxlength="10" placeholder="1000.00" required></div>
+      <button type="button" id="fee-full">Use full balance</button>
+      <button type="submit">Generate simulated UPI QR</button>
+    </form>
+    <section id="fee-simulation" hidden>
+      <h3>Simulated UPI payment</h3>
+      <p id="fee-intent-description"></p>
+      <img id="fee-qr" alt="Training-only simulated payment QR code" width="208" height="208">
+      <p>Confirm here to record a simulated payment. This QR cannot be used in banking apps.</p>
+      <button type="button" id="fee-confirm">Confirm simulated payment</button>
+    </section>
+    <p id="fee-receipt" role="status"></p>
+    {% endif %}
+  </section>
+  <noscript>Enable JavaScript to view assessments and payment history.</noscript>
+</main>
+</body>
+</html>

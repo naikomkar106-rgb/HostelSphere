@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Room management | HostelSphere</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/rooms.css') }}">
+  <script src="{{ url_for('static', path='js/rooms.js') }}" defer></script>
+</head>
+<body>
+  <header class="masthead"><a href="/home/warden">HostelSphere</a><span>KLE Technological University</span></header>
+  <main class="room-workspace" data-csrf="{{ csrf_token }}">
+    <header class="room-heading">
+      <div><p class="hostel-name">{{ hostel }}</p><h1>Room management</h1></div>
+      <button type="button" id="refresh-rooms">Refresh</button>
+    </header>
+    <dl class="room-stats">
+      <div><dt>Room positions</dt><dd>{{ position_count }}</dd></div>
+      <div><dt>Configured</dt><dd data-stat="configured">—</dd></div>
+      <div><dt>Unconfigured</dt><dd data-stat="unconfigured">—</dd></div>
+      <div><dt>Configured capacity</dt><dd data-stat="capacity">—</dd></div>
+      <div><dt>Occupied</dt><dd data-stat="occupied">—</dd></div>
+      <div><dt>Available beds</dt><dd data-stat="available">—</dd></div>
+    </dl>
+    <p id="room-feedback" role="status" aria-live="polite"></p>
+    <div class="floor-tabs" role="tablist" aria-label="Hostel floors">
+      {% for prefix, label, positions in floors %}
+      <button type="button" role="tab" id="tab-{{ prefix }}" aria-controls="floor-{{ prefix }}"
+              aria-selected="{{ 'true' if loop.first else 'false' }}"
+              tabindex="{{ '0' if loop.first else '-1' }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+    {% for prefix, label, positions in floors %}
+    <section id="floor-{{ prefix }}" role="tabpanel" aria-labelledby="tab-{{ prefix }}"
+             {% if not loop.first %}hidden{% endif %}>
+      <div class="room-grid">
+        {% for position in positions %}
+        <article class="room-position" data-position="{{ position }}">
+          <div class="room-card-heading"><h2>{{ position }}</h2><span data-status>Loading</span></div>
+          <p data-details></p>
+          <button type="button" data-configure aria-label="Configure room {{ position }}" disabled>Configure</button>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+    <section class="room-allocation" aria-labelledby="allocation-title">
+      <h2 id="allocation-title">Allocation suggestions</h2>
+      <form id="student-search-form">
+        <div><label for="student-usn">Student USN or name</label>
+          <input id="student-usn" type="text" maxlength="120" autocomplete="off" required></div>
+        <button type="submit" id="find-student" disabled>Find student</button>
+      </form>
+      <p id="student-search-feedback" role="status" aria-live="polite"></p>
+      <form id="suggestion-form">
+        <fieldset id="student-results"><legend>Student selection</legend>
+          <p>Search by USN or name, then select a student.</p>
+        </fieldset>
+        <div><label for="preference">Bathroom preference</label>
+          <select id="preference" name="preferred_room_type">
+            <option value="">Use student preference</option><option value="attached">Attached</option>
+            <option value="non_attached">Non-attached</option>
+          </select></div>
+        <button type="submit" id="find-rooms" disabled>Find rooms</button>
+      </form>
+      <p id="allocation-feedback" role="status" aria-live="polite"></p>
+      <div id="suggestion-list"></div>
+    </section>
+    <dialog id="room-dialog" aria-labelledby="room-dialog-title">
+      <h2 id="room-dialog-title"></h2>
+      <form id="room-form">
+        <label for="room-capacity">Sharing capacity</label>
+        <select id="room-capacity" name="capacity" required>
+          <option value="">Select sharing capacity</option>
+          <option value="1">Single sharing</option><option value="2">Double sharing</option>
+          <option value="3">Triple sharing</option>
+        </select>
+        <label for="room-type">Bathroom type</label>
+        <select id="room-type" name="room_type" required>
+          <option value="">Select bathroom type</option>
+          <option value="attached">Attached bathroom</option><option value="non_attached">Non-attached bathroom</option>
+        </select>
+        <p id="configuration-feedback" role="status" aria-live="polite"></p>
+        <div class="room-actions"><button type="button" id="cancel-config">Cancel</button>
+          <button type="submit">Save configuration</button></div>
+      </form>
+    </dialog>
+    <noscript>Enable JavaScript to load, configure, and allocate rooms.</noscript>
+  </main>
+</body>
+</html>

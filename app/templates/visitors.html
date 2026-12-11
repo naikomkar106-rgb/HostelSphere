@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visitors | HostelSphere</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
+  <script src="{{ url_for('static', path='js/hostel_records.js') }}" defer></script>
+</head>
+<body>
+  <header class="masthead"><a href="/home/warden">HostelSphere</a><span>{{ identity.hostel_code }}</span></header>
+  <main class="records-workspace" data-module="visitors" data-role="warden" data-csrf="{{ csrf_token }}">
+    <h1>Visitors</h1>
+    <section class="records-panel">
+      <h2>Record entry</h2>
+      <form id="host-search-form" class="records-controls">
+        <div><label for="host-usn">Host student USN</label><input id="host-usn" maxlength="32" autocomplete="off" required></div>
+        <button type="submit" data-enable disabled>Find student</button>
+      </form>
+      <form id="entry-form" method="post">
+        <fieldset id="host-results"><legend>Host selection</legend></fieldset>
+        <label for="visitor-name">Visitor name</label><input id="visitor-name" name="visitor_name" maxlength="120" required>
+        <label for="visitor-contact">Indian mobile number</label>
+        <input id="visitor-contact" name="visitor_contact" type="tel" maxlength="80" required>
+        <label for="visitor-purpose">Purpose</label><input id="visitor-purpose" name="purpose" maxlength="240" required>
+        <button type="submit" id="register-visitor" disabled>Record entry</button>
+      </form>
+    </section>
+    <section class="records-panel">
+      <h2>Visitor register</h2>
+      <form id="filter-form" class="records-controls">
+        <div><label for="visit-state">Show</label><select id="visit-state" name="state">
+          <option value="open">Active visits</option><option value="closed">Visitor history</option><option value="">All visits</option>
+        </select></div>
+        <div><label for="visit-search">Visitor name or host USN</label><input id="visit-search" maxlength="120" autocomplete="off"></div>
+        <button type="submit" data-enable disabled>Find visits</button>
+      </form>
+      <p id="records-feedback" role="status" aria-live="polite"></p>
+      <div id="records-list"></div>
+      <button type="button" id="next-page" hidden>Load more</button>
+    </section>
+    <noscript>Enable JavaScript to load and manage visitor records.</noscript>
+  </main>
+</body>
+</html>

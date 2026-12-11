@@ -1,0 +1,20 @@
+<div data-student-lookup>
+  {% if lookup_error %}
+  <p role="status">{{ lookup_error }}</p>
+  {% elif not students %}
+  <p role="status">No active student in this hostel matches the search.</p>
+  {% endif %}
+  {% for student in students | default([]) %}
+  <label class="student-match">
+    <input type="radio" name="student_id" value="{{ student.id }}" data-usn="{{ student.usn }}" required>
+    <span>
+      <strong>{{ student.usn }}</strong><br>
+      {{ student.full_name or "Name unavailable" }}<br>
+      {% if student.room_number %}Allocated to {{ student.room_number }}
+      {% elif student.allocated %}Allocated
+      {% else %}Unallocated{% endif %}
+    </span>
+  </label>
+  {% endfor %}
+  {% if more %}<p role="status">Showing the first 25 matches. Refine your search for more specific results.</p>{% endif %}
+</div>

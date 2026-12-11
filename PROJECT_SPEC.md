@@ -1,0 +1,232 @@
+# HostelSphere — Smart Hostel Management System
+
+## 1. Problem Statement
+
+Traditional hostel management relies on manual registers, fragmented records and inefficient communication. HostelSphere centralizes hostel operations through a secure, role-based web application with AI-assisted features.
+
+## 2. User Roles
+
+- Student: Access their own records, including personal room details, fees, attendance, complaints and notices.
+- Warden: Manage assigned hostel rooms, students, attendance, visitors, complaints and notices.
+- Principal: Read-only access to campus-wide hostel operations and statistics.
+- HOD: Read-only access to hostel records within their department.
+
+## 3. Normal Features
+
+1. Secure login using student USNs or unique staff IDs, with role-based authorization.
+2. Student dashboard.
+3. Warden dashboard.
+4. Principal dashboard.
+5. HOD dashboard.
+6. Room management, occupancy tracking and allocation suggestions based on room preference and available capacity. Wardens confirm allocations.
+7. Complaint submission, tracking and resolution.
+8. Dynamic QR attendance with GPS verification, with warden-supervised password-based attendance as an alternative.
+9. Warden-managed visitor registration, including visitor name, contact, purpose, host student, entry time and exit time.
+10. Hostel fee management, simulated UPI QR payments, partial payments and payment history.
+11. Role-specific, database-driven dashboard statistics refreshed on page load, with a manual refresh option.
+
+## 4. AI Features
+
+### AI Complaint Assistant
+
+- Generate complaint titles from student descriptions.
+- Classify complaints as Electrical, Plumbing, Cleanliness, Internet, Furniture, Safety or Other.
+- Suggest Low, Medium or High priority.
+- Improve complaint descriptions without inventing facts.
+- Suggest possible solutions for warden review.
+- Allow manual editing. Students approve AI-assisted complaints before submission, and wardens manage complaint resolution.
+
+### AI Notice Generator
+
+- Generate professional notices from short warden instructions.
+- Support English, Hindi, Marathi and Kannada.
+- Allow wardens to generate, edit, publish and withdraw notices for their assigned hostel. Human approval is required before publication.
+- Display published notices on relevant student dashboards.
+
+Both features use one Groq Cloud service. Manual workflows must remain functional when the API is unavailable. Send only locally projected, fixed operational concepts to Groq. Never transmit confidential student details, credentials or precise GPS information.
+
+## 5. Business Rules
+
+- Attached room fee: INR 80,000 per academic year.
+- Non-attached room fee: INR 70,000 per academic year.
+- Use a fixed annual assessment without automatic prorated recalculation.
+- Prevent duplicate fee assessments and overpayments.
+- Payments are simulated, not real bank transactions.
+- Prohibit room allocation beyond capacity.
+- Prevent duplicate attendance for the same session and log manual corrections.
+- Enforce student ownership, assigned-hostel access for wardens, read-only campus-wide access for the Principal, and read-only department-level access for HODs.
+- AI-generated content requires human approval.
+
+## 6. Technical Requirements
+
+- Python, FastAPI, SQLAlchemy and Jinja2.
+- HTML, CSS and JavaScript frontend.
+- Professional KLE institutional theme with charcoal and red accents. Use official logos only when authorized.
+- SQLite for local development.
+- Supabase PostgreSQL for online deployment.
+- Configurable DATABASE_URL.
+- JWT authentication and bcrypt password hashing.
+- One role per account. Create demo accounts through database seeding. There is no additional administrator role.
+- Alembic migrations.
+- Pytest and Bandit.
+- Router, Service, Repository and Model architecture.
+
+## 7. Deployment Requirements
+
+- GitHub source code repository.
+- Render application hosting.
+- Supabase cloud database.
+- Environment variables for credentials.
+- Deployment configuration and setup instructions.
+- Never commit API keys, database credentials or personal data.
+
+## 8. AISD Academic Requirements
+
+- Data model specification.
+- API specification.
+- Three Architecture Decision Records.
+- Minimum five Prompt Records.
+- Minimum five Inspection Records.
+- Minimum three Test Design Records.
+- Minimum two genuine Debugging Records.
+- Architecture and security Review Records.
+- Agentic Session Configuration Records.
+- Minimum twenty automated tests, including boundary value tests.
+- Zero high-severity Bandit findings before final submission.
+- AI-use disclosure.
+- README and Engineering Defence preparation.
+
+## 9. Exclusions
+
+- Real payment gateway transactions.
+- Training custom AI models.
+- Additional AI features beyond the two approved features.
+- Unrestricted AI access to the database.
+- Automatic publishing of AI-generated content.
+
+## 10. Approved Human Decisions
+
+The human approved D01–D11 on 2026-12-10 (Asia/Kolkata).
+
+### D01 — Identity and Accounts
+
+- Student login using USN.
+- Staff login using unique staff IDs.
+- One role per account.
+- Create demo accounts through database seeding.
+- No additional administrator role.
+
+
+### D02 — Role Permissions
+
+- Students access their own records.
+- Wardens manage their assigned hostels.
+- Principal has read-only campus-wide access.
+- HOD has read-only department-level access.
+
+
+### D03 — Room Management
+
+- Suggest rooms based on room preference and available capacity.
+- Each hostel has 72 fixed positions across Ground (G1–G18), First (F1–F18), Second (S1–S18) and Third (T1–T18). List floors in that order and room numbers numerically within each floor. Use the same tie-break after room preference and available beds in suggestions.
+- Wardens configure each position independently with single, double or triple sharing and attached or non-attached bathroom. Unconfigured positions have no room record or allocatable beds. Fixed labels cannot be renamed.
+- Sharing capacity does not affect the annual fee. The confirmed bathroom type at assessment sets the rate. Room configuration and transfers do not recalculate a posted assessment.
+- Warden confirms room allocation.
+- Over-capacity allocation is prohibited.
+
+
+### D04 — Complaints
+
+- Categories: Electrical, Plumbing, Cleanliness, Internet, Furniture, Safety and Other.
+- Priorities: Low, Medium and High.
+- Warden manages complaint resolution.
+- Students approve AI-assisted complaints before submission.
+- Wardens review AI-suggested solutions.
+
+
+### D05 — Attendance
+
+- Dynamic QR code with GPS verification.
+- Warden-supervised password-based attendance as an alternative.
+- Persist attendance sessions. Default to 15 minutes, a 60-second QR lifetime and a 100-metre geofence radius. Wardens can configure the center and radius and close sessions early.
+- Students check in for themselves within their own hostel. A warden can supervise password check-in only for students in the same assigned hostel. Prevent duplicates across the two methods.
+- Record mandatory correction reasons and preserve the original record. Wardens can review attendance for their hostel. The Principal and HOD have read-only access within their approved scopes.
+- Validate distance on the server. Request student location only for an individual check-in and keep it out of persistent records. Client-provided location can be spoofed.
+
+
+### D06 — Visitors
+
+- Warden manages visitor registration.
+- Record visitor name, contact, purpose, host student, entry and exit times.
+
+
+### D07 — Fees
+
+- Attached room: INR 80,000 per academic year.
+- Non-attached room: INR 70,000 per academic year.
+- Sharing capacity has no effect on the annual charge. Use the warden-confirmed bathroom type, including for an unallocated student.
+- Fixed annual assessment without automatic prorated recalculation.
+- Simulated UPI payments support full or partial settlement with explicit confirmation and receipt history. QR payloads stay in the app simulator and cannot initiate banking transactions.
+- Prevent duplicate assessments and overpayments.
+
+
+### D08 — Dashboards
+
+- Role-specific database-driven statistics.
+- Refresh data on page load.
+- Provide a manual refresh option.
+- Show personal records to students, assigned hostel operations to wardens, campus aggregates to the Principal and department aggregates to the HOD. Identify the attendance session and academic year used for each summary.
+- Room Management supports exact USN and case-insensitive full or partial name lookup of active students in the warden's assigned hostel. Results show the student's name, USN and current room status.
+
+
+### D09 — Notices
+
+- Wardens generate, edit, publish and withdraw notices for their assigned hostel.
+- Support English, Hindi, Marathi and Kannada.
+- Require explicit warden approval of the exact draft before publication. Keep publication and withdrawal history.
+- Students see active notices for their hostel. The Principal can read active notices campus-wide. HODs can read active notices directed to a hostel with an active student from their department.
+
+
+### D10 — AI Privacy
+
+- Send only locally projected, fixed operational concepts to Groq.
+- Never transmit confidential student details, credentials or precise GPS information.
+
+
+### D11 — Institutional Design
+
+- Professional charcoal-and-red institutional theme.
+- Use official logos only when authorized.
+
+## 11. Final design approvals
+
+The human approved G01–G03, the six-table design, the 38-endpoint baseline and all three ADRs. Phase 1 requires a separate implementation go-ahead.
+
+- **G01 — Complaint reopening.** Only the owner of a resolved complaint can request reopening. A warden in the recorded hostel approves or rejects. Only approval changes status to Reopened. Prevent duplicate pending requests and preserve relevant prior actions in HostelActivity.
+- **G02 — Visitor checkout correction.** Only a scoped warden can correct a missing checkout. Store the reason, actor and time, preserve the original record and correction history, and reject a checkout earlier than entry.
+- **G03 — Fees without room allocation.** Store preferred room type separately from room assignment. A scoped warden confirms room type before assessment. A student with no room can be assessed at INR 80,000 for attached or INR 70,000 for non-attached. Later allocation must match the confirmed type. Existing annual assessments remain fixed.
+
+## 12. Phase 2 design corrections
+
+- Store account activation in `users.is_active`, non-null and true by default, with a follow-up migration that preserves the existing rows. Reject inactive users at login and during authenticated requests.
+- Include authenticated, CSRF-protected logout. The JSON API baseline is now 39 method-and-path pairs. The six application-domain tables and the remaining functional scope are retained.
+- Store optional full names for all user roles. Backfill only the four reserved demo identities and keep the other names unset until supplied from an approved source.
+- Account status changes are authorized maintenance. The policy for reuse of an otherwise valid cookie after account reactivation remains for security review.
+
+## 13. Remaining implementation details
+
+These implementation details await review.
+
+| Decision | Open design questions |
+| --- | --- |
+| D01 | Account provisioning beyond demo seeding, password resets, deactivation, and who assigns roles and access scopes within the four approved roles. |
+| D02 | Who maintains hostel and department assignments, and which individual fields and records the Principal and HOD may view. |
+| D03 | Transfer history and any future changes to allocation or confirmation workflow. |
+| D04 | Complaint assignment, optional lifecycle shortcuts and solution-review audit detail. |
+| D05 | Session ownership, nondefault bounds, geofence center and accuracy, password provisioning and late check-in rules. |
+| D06 | Visit approval rules, contact access and retention, and checkout audit retention. |
+| D07 | Academic-year boundaries, simulator intent details, and manual fee adjustments and reversals. |
+| D08 | Metrics, date ranges, and filters for each dashboard. |
+| D09 | Recipient targeting within an assigned hostel, approval recording, how published edits are handled, and whether a notice can have multiple language versions. |
+| D10 | Redaction rules and verification, the permitted fields and retention for local logs and records, and access to student, visitor and GPS data. |
+| D11 | Which official logos are authorized and who grants authorization. |

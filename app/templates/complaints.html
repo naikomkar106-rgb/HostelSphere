@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Complaints | HostelSphere</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
+  <script src="{{ url_for('static', path='js/hostel_records.js') }}" defer></script>
+</head>
+<body>
+  <header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code }}</span></header>
+  <main class="records-workspace" data-module="complaints" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
+    <h1>Complaints</h1>
+    {% set categories = [('electrical', 'Electrical'), ('plumbing', 'Plumbing'), ('cleanliness', 'Cleanliness'),
+       ('internet', 'Internet'), ('furniture', 'Furniture'), ('safety', 'Safety'), ('other', 'Other')] %}
+    {% if identity.role == "student" %}
+    <section class="records-panel">
+      <h2>File a complaint</h2>
+      <form id="entry-form" method="post">
+        <label for="complaint-title">Title</label>
+        <input id="complaint-title" name="title" maxlength="200" required>
+        <label for="complaint-description">Description</label>
+        <textarea id="complaint-description" name="description" maxlength="4000" rows="4" required></textarea>
+        <div class="records-controls">
+          <button type="button" id="complaint-ai" data-enable disabled>AI Assist</button>
+          <button type="button" id="complaint-manual" hidden>Restore manual draft</button>
+        </div>
+        <p id="complaint-ai-feedback" class="feedback" role="status" aria-live="polite"></p>
+        <details id="complaint-original" hidden><summary>Original description</summary><p id="complaint-original-text"></p></details>
+        <label id="complaint-ai-review" hidden>
+          <input type="checkbox" id="complaint-ai-approval"> I reviewed the AI suggestions and approve the final complaint.
+        </label>
+        <div class="records-controls">
+          <div><label for="entry-category">Category</label><select id="entry-category" name="category" required>
+            <option value="">Choose category</option>
+            {% for value, label in categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select></div>
+          <div><label for="entry-priority">Priority</label><select id="entry-priority" name="priority" required>
+            <option value="">Choose priority</option><option value="low">Low</option>
+            <option value="medium">Medium</option><option value="high">High</option>
+          </select></div>
+          <button type="submit" data-enable disabled>Submit complaint</button>
+        </div>
+      </form>
+    </section>
+    {% endif %}
+    <section class="records-panel">
+      <h2>{{ "Hostel complaints" if identity.role == "warden" else "My complaints" }}</h2>
+      <form id="filter-form" class="records-controls">
+        <div><label for="filter-status">Status</label><select id="filter-status" name="status">
+          <option value="">All</option><option value="submitted">Submitted</option><option value="acknowledged">Acknowledged</option>
+          <option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="reopened">Reopened</option>
+        </select></div>
+        <div><label for="filter-category">Category</label><select id="filter-category" name="category">
+          <option value="">All</option>
+          {% for value, label in categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select></div>
+        <div><label for="filter-priority">Priority</label><select id="filter-priority" name="priority">
+          <option value="">All</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+        </select></div>
+        <button type="submit" data-enable disabled>Apply filters</button>
+      </form>
+      <p id="records-feedback" role="status" aria-live="polite"></p>
+      <div id="records-list"></div>
+      <button type="button" id="next-page" hidden>Load more</button>
+    </section>
+    <noscript>Enable JavaScript to load and manage complaints.</noscript>
+  </main>
+</body>
+</html>

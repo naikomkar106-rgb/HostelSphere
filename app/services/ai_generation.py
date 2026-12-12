@@ -2,6 +2,7 @@
 
 import asyncio
 from json import dumps, loads
+import re
 from typing import Annotated, Literal
 from unicodedata import category
 
@@ -14,10 +15,8 @@ from app.services.hostel_operations import OperationProblem
 Language = Literal["en", "hi", "mr", "kn"]
 Category = Literal["electrical", "plumbing", "cleanliness", "internet", "furniture", "safety", "other"]
 Priority = Literal["low", "medium", "high"]
-Tone = Literal["professional", "formal", "friendly", "concise"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Paragraph = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2400)]
-Step = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=320)]
 
 
 class Suggestion(BaseModel):
@@ -29,12 +28,6 @@ class ComplaintDraft(Suggestion):
     description: Paragraph
     category: Category
     priority: Priority
-
-
-class Solution(Suggestion):
-    summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=540)]
-    steps: Annotated[list[Step], Field(min_length=1, max_length=5)]
-    preventive_measures: Annotated[list[Step], Field(max_length=3)]
 
 
 class NoticeDraft(Suggestion):
@@ -82,7 +75,7 @@ def unique_fields(pairs):
     return data
 
 
-def validate_suggestion(raw, output):
+def validate_suggestion(raw, output, *, allowed_source=None):
     invalid = OperationProblem(502, "AI_OUTPUT_INVALID", "The AI response could not be used. Continue manually or regenerate.")
     if not isinstance(raw, str) or len(raw) > 20_000:
         raise invalid
@@ -90,10 +83,12 @@ def validate_suggestion(raw, output):
         data = output.model_validate(loads(raw, object_pairs_hook=unique_fields)).model_dump()
     except (ValueError, RecursionError):
         raise invalid from None
+    numbers = set(re.findall(r"\d+", allowed_source or ""))
     for value in data.values():
         for text in value if isinstance(value, list) else [value]:
-            # No links, markup, control characters, GPS, numeric identifiers, dates or amounts.
-            if (any(char.isnumeric() or char in "<>" or (category(char) in {"Cc", "Cs"} and char not in "\n\t") for char in text)
+            # Numeric text in a notice can come only from its public source. Reject links and markup.
+            if (not set(re.findall(r"\d+", text)).issubset(numbers)
+                    or any((char.isnumeric() and not char.isdecimal()) or char in "<>" or (category(char) in {"Cc", "Cs"} and char not in "\n\t") for char in text)
                     or any(cue in text.casefold() for cue in ("http:", "https:", "www.", "javascript:", "mailto:", "upi:"))):
                 raise invalid
     return data
@@ -108,7 +103,7 @@ class AiGenerationService:
         self.actor_limit = LoginRateLimiter(limit=4, window=60)
         self.worker_limit = LoginRateLimiter(limit=30, window=60)
 
-    async def generate(self, actor_id, instructions, safe_data, output):
+    async def generate(self, actor_id, instructions, safe_data, output, *, allowed_source=None):
         if self.secret is None or not self.secret.get_secret_value().strip():
             raise OperationProblem(503, "AI_UNAVAILABLE", "AI assistance is not configured. Continue manually.")
         if self.actor_limit.retry_after(str(actor_id)) is not None or self.worker_limit.retry_after("groq") is not None:
@@ -131,4 +126,4 @@ class AiGenerationService:
                 await self.sleep(0.25)
                 continue
             raise problem from None
-        return validate_suggestion(raw, output)
+        return validate_suggestion(raw, output, allowed_source=allowed_source)

@@ -42,6 +42,14 @@ class HostelRecords:
             query = query.where(Complaint.id < before)
         return self.session.scalars(query.order_by(Complaint.id.desc()).limit(limit)).all()
 
+    def complaint_students(self, hostel, student_ids):
+        statement = (select(UserAccount.id, UserAccount.full_name, UserAccount.usn, Room.room_number)
+                     .outerjoin(Room, and_(UserAccount.room_id == Room.id, Room.hostel_code == hostel))
+                     .where(UserAccount.id.in_(student_ids), UserAccount.hostel_code == hostel,
+                            UserAccount.role == "student"))
+        return {row.id: {"student_name": row.full_name, "student_usn": row.usn, "student_room": row.room_number}
+                for row in self.session.execute(statement)}
+
     def host(self, hostel, student_id):
         query = select(UserAccount.id).where(
             UserAccount.id == student_id, UserAccount.hostel_code == hostel,

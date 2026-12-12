@@ -10,8 +10,9 @@
 <script src="{{ url_for('static', path='js/fees.js') }}" defer></script>
 </head>
 <body>
-<header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code | scope_label }}</span>{% include "section_menu.html" %}</header>
-<main class="records-workspace" data-role="{{ identity.role }}" data-year="{{ active_year }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+<div class="dashboard-layout">
+{% include "portal_header.html" %}
+<main id="portal-content" class="portal-content records-workspace" data-role="{{ identity.role }}" data-year="{{ active_year }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
   {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code | scope_label }} · <a href="/home">Change hostel</a></p>{% endif %}
   <h1>Hostel fees</h1>
   <p id="fee-feedback" role="status" aria-live="polite"></p>
@@ -60,5 +61,6 @@
   </section>
   <noscript>Enable JavaScript to view assessments and payment history.</noscript>
 </main>
+</div>
 </body>
 </html>

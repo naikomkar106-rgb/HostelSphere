@@ -8,9 +8,10 @@ from fastapi.responses import HTMLResponse
 from pydantic import AwareDatetime, Field, SecretStr, model_validator
 
 from app.routers.auth import PAGE_HEADERS
-from app.routers.hostel_records import Details, Payload, Student, Warden, render_page, response
+from app.routers.hostel_records import Payload, Student, Warden, render_page, response
 from app.routers.auth_dependencies import CurrentUser, scoped_session
 from app.routers.rooms import Cursor, PageSize, PositiveInt, ResourceId, require_json
+from app.services.hostel_operations import OperationProblem
 
 api = APIRouter(prefix="/api/v1/attendance", tags=["attendance"])
 pages = APIRouter(include_in_schema=False)
@@ -46,16 +47,6 @@ class QRCheckin(Payload):
     longitude: Longitude
 
 
-class PasswordCheckin(Payload):
-    student_id: PositiveInt
-    attendance_password: SecretStr = Field(min_length=1, max_length=72)
-
-
-class Correction(Payload):
-    effect: Literal["void", "reinstate"]
-    reason: Details
-
-
 @api.get("/sessions")
 def list_sessions(request: Request, session: CurrentUser, state: Literal["open", "closed"] | None = None,
                   limit: PageSize = 20, cursor: Cursor = None):
@@ -75,9 +66,11 @@ def change_session(payload: SessionCommand, request: Request, session: Warden):
 @api.post("/sessions/{session_id}/qr-token")
 def issue_credential(session_id: ResourceId, request: Request, session: Warden,
                      credential: Literal["qr", "password"] = "qr"):
+    if credential == "password":
+        raise OperationProblem(410, "ATTENDANCE_QR_REQUIRED", "Attendance requires student QR and location check-in.")
     origin = request.app.state.public_origin or str(request.base_url).rstrip("/")
     return response({"data": request.app.state.attendance.issue(
-        session.identity, session_id, credential, origin + "/attendance#qr=",
+        session.identity, session_id, origin + "/attendance#qr=",
     )})
 
 
@@ -88,11 +81,9 @@ def check_qr(session_id: ResourceId, payload: QRCheckin, request: Request, sessi
     )}, 201)
 
 
-@api.post("/sessions/{session_id}/check-ins/password", status_code=201, dependencies=[Depends(require_json)])
-def check_password(session_id: ResourceId, payload: PasswordCheckin, request: Request, session: Warden):
-    return response({"data": request.app.state.attendance.check_password(
-        session.identity, session_id, payload.student_id, payload.attendance_password.get_secret_value(),
-    )}, 201)
+@api.post("/sessions/{session_id}/check-ins/password", deprecated=True)
+def retired_password_checkin(session_id: ResourceId, session: CurrentUser):
+    raise OperationProblem(410, "ATTENDANCE_QR_REQUIRED", "Attendance requires student QR and location check-in.")
 
 
 @api.get("/daily")
@@ -106,15 +97,13 @@ def daily_attendance(request: Request, session: CurrentUser, day: date | None = 
 @api.get("/records")
 def read_attendance(request: Request, session: CurrentUser,
                     session_id: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
-                    roster: bool = False, limit: PageSize = 20, cursor: Cursor = None):
-    return response(request.app.state.attendance.history(scoped_session(request, session, ('student', 'warden', 'principal', 'hod')).identity, session_id, roster, limit, cursor))
+                    roster: bool = False, limit: PageSize = 20, cursor: Cursor = None, day: date | None = None):
+    return response(request.app.state.attendance.history(scoped_session(request, session, ('student', 'warden', 'principal', 'hod')).identity, session_id, roster, limit, cursor, day))
 
 
-@api.post("/records/{attendance_id}/corrections", status_code=201, dependencies=[Depends(require_json)])
-def correct_attendance(attendance_id: ResourceId, payload: Correction, request: Request, session: Warden):
-    return response({"data": request.app.state.attendance.correct(
-        session.identity, attendance_id, payload.effect, payload.reason,
-    )}, 201)
+@api.post("/records/{attendance_id}/corrections", deprecated=True)
+def retired_attendance_correction(attendance_id: ResourceId, session: CurrentUser):
+    raise OperationProblem(410, "ATTENDANCE_READ_ONLY", "Recorded attendance is read-only.")
 
 
 @pages.get("/attendance", response_class=HTMLResponse)

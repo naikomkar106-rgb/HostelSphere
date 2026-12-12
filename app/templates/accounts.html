@@ -7,20 +7,12 @@
   <link rel="stylesheet" href="/static/css/auth.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
   {% include "institution_assets.html" %}
-<script src="/static/js/auth.js" defer></script>
   <script src="/static/js/accounts.js" defer></script>
 </head>
 <body>
-  <div class="dashboard-layout">
-    <aside class="dashboard-sidebar">
-      <header class="dashboard-brand"><a href="/home">HostelSphere</a></header>
-      <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="account-navigation">Menu</button>
-      <nav id="account-navigation" class="dashboard-nav" aria-label="Accounts"><a href="/home">Dashboard</a><a href="/account/password">Change password</a></nav>
-      <form id="logout-form" method="post" action="/api/v1/auth/logout" data-csrf="{{ csrf_token }}">
-        <button type="submit" disabled>Sign out</button><p id="auth-feedback" role="status"></p>
-      </form>
-    </aside>
-    <main id="account-workspace" data-csrf="{{ csrf_token }}">
+<div class="dashboard-layout">
+{% include "portal_header.html" %}
+    <main class="portal-content" id="account-workspace" data-csrf="{{ csrf_token }}">
       {% if request.url.path == "/account/password" %}
       <section class="dashboard-panel">
         <h1>Change password</h1>
@@ -35,11 +27,11 @@
       </section>
       {% else %}
       {% set admin = identity.role == 'admin' %}
-      <section class="dashboard-panel">
-        <h1>{{ 'User Management' if admin else 'Add Student' }}</h1>
+      <header><h1>{{ 'User Management' if admin else 'Add Student' }}</h1>{% if admin %}<a class="action-link" href="#registration-panel">Create account</a>{% endif %}</header>
+      {% set registration_panel %}<section class="dashboard-panel registration-panel" id="registration-panel">
         <p>Staff should contact the administrator for account corrections. Verify change requests outside HostelSphere.</p>
         <h2>{{ 'Register an account' if admin else 'Student details' }}</h2>
-        <form id="registration-form" method="post">
+        <form id="registration-form" class="editor-form" method="post">
           {% if admin %}
           <label for="create-role">Role</label>
           <select id="create-role" name="role">
@@ -59,20 +51,22 @@
           <button type="submit" disabled>Register account</button>
         </form>
         <p id="registration-feedback" role="status"></p>
-      </section>
+      </section>{% endset %}
       {% if admin %}
       <section class="dashboard-panel">
         <h2>Find accounts</h2>
         <form id="account-filter" class="dashboard-filter">
-          <label for="account-search">Name, email, USN or staff ID</label><input id="account-search" name="search" maxlength="254">
-          <label for="filter-role">Role</label><select id="filter-role" name="role"><option value="">All roles</option>{% for role in ('student', 'warden', 'principal', 'hod', 'admin') %}<option>{{ role }}</option>{% endfor %}</select>
-          <label for="filter-hostel">Hostel</label><select id="filter-hostel" name="hostel_code"><option value="">All hostels</option>{% for code in hostels %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
-          <label for="filter-department">Department</label><select id="filter-department" name="department_code"><option value="">All departments</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
-          <label for="filter-status">Status</label><select id="filter-status" name="is_active"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select>
+          <div class="filter-field"><label for="account-search">Name, email, USN or staff ID</label><input id="account-search" name="search" maxlength="254"></div>
+          <div class="filter-field"><label for="filter-role">Role</label><select id="filter-role" name="role"><option value="">All roles</option>{% for role in ('student', 'warden', 'principal', 'hod', 'admin') %}<option>{{ role }}</option>{% endfor %}</select></div>
+          <div class="filter-field"><label for="filter-hostel">Hostel</label><select id="filter-hostel" name="hostel_code"><option value="">All hostels</option>{% for code in hostels %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select></div>
+          <div class="filter-field"><label for="filter-department">Department</label><select id="filter-department" name="department_code"><option value="">All departments</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select></div>
+          <div class="filter-field"><label for="filter-status">Status</label><select id="filter-status" name="is_active"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></div>
           <button type="submit">Search</button>
         </form>
         <p id="listing-feedback" role="status"></p>
-        <ul id="account-list"></ul>
+        <div class="table-scroll" tabindex="0" aria-label="Account search results">
+          <table><thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Scope</th><th scope="col">Status</th></tr></thead><tbody id="account-list"></tbody></table>
+        </div>
         <button type="button" id="more-accounts" hidden>Load more</button>
       </section>
       <section class="dashboard-panel" id="account-editor" hidden>
@@ -105,6 +99,7 @@
         </form></dialog>
       </section>
       {% endif %}
+      {{ registration_panel }}
       {% endif %}
     </main>
   </div>

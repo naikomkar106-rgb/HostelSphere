@@ -113,14 +113,21 @@
             const result = await request(accountUrl + "?" + parameters, "GET", undefined, term);
             if (call !== requestNumber) return;
             for (const row of result.data) {
-                const item = document.createElement("li");
+                const item = document.createElement("tr");
+                const identity = document.createElement("td");
                 const button = document.createElement("button");
                 button.type = "button";
-                button.textContent = [row.full_name || "Name unavailable", row.usn || row.staff_id,
-                    row.role, HostelUI.scope(row.hostel_code), HostelUI.scope(row.department_code), row.is_active ? "Active" : "Inactive"]
-                    .filter(Boolean).join(" · ");
+                button.className = "secondary";
+                button.textContent = [row.full_name || "Name unavailable", row.usn || row.staff_id].filter(Boolean).join(" · ");
                 button.addEventListener("click", () => populate(row));
-                item.append(button);
+                identity.append(button);
+                const role = document.createElement("td");
+                role.textContent = row.role === "hod" ? "HOD" : HostelUI.label(row.role);
+                const scope = document.createElement("td");
+                scope.textContent = [HostelUI.scope(row.hostel_code), HostelUI.scope(row.department_code)].filter(Boolean).join(" · ") || "Campus";
+                const state = document.createElement("td");
+                state.append(HostelUI.status(row.is_active ? "Active" : "Inactive", row.is_active ? "active" : "inactive"));
+                item.append(identity, role, scope, state);
                 byId("account-list").append(item);
             }
             next = result.page.next_after;

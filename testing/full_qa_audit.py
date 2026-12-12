@@ -162,13 +162,13 @@ def admin_search(w):
     prepare(w)
     page = login(w, "admin")
     w.goto(page, "/admin/users")
-    expect(page.locator("#account-list li")).to_have_count(len(PROFILES))
+    expect(page.locator("#account-list tr")).to_have_count(len(PROFILES))
     requests = []
     page.on("request", lambda request: requests.append(request) if "/api/v1/accounts" in request.url else None)
     field = page.locator("#account-search")
     field.press_sequentially("qA-sTuD-a", delay=15)
-    expect(page.locator("#account-list li")).to_have_count(1)
-    expect(page.locator("#account-list li").first).to_contain_text("QA-STUD-A")
+    expect(page.locator("#account-list tr")).to_have_count(1)
+    expect(page.locator("#account-list tr").first).to_contain_text("QA-STUD-A")
     base.require(len(requests) == 1, "Typing the query created multiple search requests.")
     for term, text in (("Alpha","QA-STUD-A"),("student@qa.example.test","QA-STUD-A"),("qa-hod-c","QA-HOD-C"),
                        ("Sharada Girls Hostel","QA-WARDEN-B"),("CS-AI","QA-HOD-A"),("principal","QA-PRINCIPAL")):
@@ -181,7 +181,7 @@ def admin_search(w):
     expect(page.locator("#listing-feedback")).to_contain_text("Failed to fetch")
     page.unroute("**/api/v1/accounts?*")
     field.fill("Alpha")
-    expect(page.locator("#account-list li")).to_have_count(1)
+    expect(page.locator("#account-list tr")).to_have_count(1)
 
 
 @register("ADMIN-CANCEL", "admin", "User management", "Cancel discards unsaved profile edits when reopening", issue=True)
@@ -346,8 +346,8 @@ def admin_input(w):
     w.goto(page, "/admin/users")
     field = page.locator("#account-search")
     field.fill("qa-stud-a")
-    expect(page.locator("#account-list li")).to_have_count(2)
-    expect(page.locator("#account-list li").first).to_contain_text("Synthetic Alpha")
+    expect(page.locator("#account-list tr")).to_have_count(2)
+    expect(page.locator("#account-list tr").first).to_contain_text("Synthetic Alpha")
     alias_button = page.locator("#account-list button").filter(has_text="<b>synthetic</b>")
     expect(alias_button).to_have_count(1)
     expect(alias_button.locator("b")).to_have_count(0)

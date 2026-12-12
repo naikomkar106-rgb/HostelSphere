@@ -158,3 +158,23 @@ Type the requested confirmation only after checking the target type. Supply a ve
 The developer verified 10 live Groq checks in 9.7 seconds with `openai/gpt-oss-20b`. The checks included all four notice languages and manual fallback. Dependency integrity passed, and the 154-file secret scan reported zero findings. The direct Bandit run covered 3,658 application lines and reported zero findings, skipped files and `#nosec` exclusions.
 
 Keep `.env`, private keys, SQLite files and backups, virtual environments, caches, and raw testing artifacts outside Git. The initial commit includes the reviewed documentation summaries and placeholder environment template. Before hosting, obtain separate approval, configure the target PostgreSQL connection and private JWT secret, set the canonical HTTPS origin and scope allowlists, and run the migration and live verification sequence above. A Groq key is optional for production when manual workflows suffice.
+
+
+## Portal redesign rollout from bdba648
+
+The developer reported the deployed app at `bdba648` and production at revision `0006_hostel_operations`. This candidate adds no migration. Verify the active Render release and the database revision through the established private operator procedure. Keep Render auto-deploy enabled and confirm the Blueprint continues to gate readiness on revision 0006 and run the multilingual PDF build smoke test. Rotate any previously exposed credentials before approving the rollout. Keep the automatic demo seed disabled.
+
+From the verified checkout outside OneDrive, review the candidate before staging. Run these read-only Git checks with network access from the operator terminal.
+
+~~~powershell
+git fetch origin refs/heads/main:refs/remotes/origin/main
+git rev-parse HEAD origin/main
+git diff --check
+git status --short
+git diff --stat
+git check-ignore --no-index .env hostelsphere.db backup.dump .venv/Scripts/python.exe testing_evidence/redesign-after/visual/sign-in-390-visual.png
+~~~
+
+Confirm the baseline is still approved. If main has advanced, review the differences in a fresh clean checkout before proceeding. Stage only reviewed source, tests, specifications, engineering records and curated evidence summaries. Verify `git diff --cached --name-only` and `git diff --cached --check`. Keep full reports, screenshots, secrets, database files, backups and scratch artifacts outside Git.
+
+Only after operator approval, commit and push using the same reviewed release procedure above. No Alembic upgrade is needed when production confirms 0006. After the automatic Render deployment, verify `/healthz`, the deployed commit, rendered pages and role access, and perform narrowly scoped hosted checks of the notice assistant, attendance and simulated checkout with separately authorized synthetic identities.

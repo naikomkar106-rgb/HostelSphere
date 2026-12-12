@@ -31,6 +31,7 @@ from app.routers.hostel_records import api as records_api, pages as records_page
 from app.routers.rooms import api as room_api, pages as room_pages
 from app.services.account_management import AccountManagement
 from app.services.authentication import AuthenticationService
+from app.repositories.notice_privacy import NoticePrivacy
 from app.services.ai_assistance import AiAssistance
 from app.services.ai_generation import AiGenerationService
 from app.services.ai_receipts import DraftReceipts
@@ -77,7 +78,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.payments = PaymentService(application.state.session_factory, key, application.state.public_origin)
         application.state.notices = NoticeService(application.state.session_factory, key)
         application.state.ai = AiAssistance(AiGenerationService(settings.groq_api_key, settings.groq_model),
-                                            DraftReceipts(key))
+                                            DraftReceipts(key), NoticePrivacy(application.state.session_factory))
         yield
     finally:
         engine.dispose()

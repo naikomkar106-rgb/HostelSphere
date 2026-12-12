@@ -105,13 +105,7 @@ class AttendanceRecords(HostelRecords):
                        correction.hostel_code == Activity.hostel_code)
                 .order_by(correction.id.desc()).limit(1).correlate(Activity).scalar_subquery())
 
-    def latest_effect(self, item):
-        return self.session.scalar(select(Activity.correction_effect).where(
-            Activity.kind == "correction", Activity.attendance_id == item.id,
-            Activity.hostel_code == item.hostel_code,
-        ).order_by(Activity.id.desc()).limit(1))
-
-    def history(self, actor, session_id, before, limit):
+    def history(self, actor, session_id, before, limit, begin, end):
         query = (select(Activity, self.effective_effect(), UserAccount.usn, UserAccount.full_name)
                  .select_from(Activity).outerjoin(UserAccount, and_(
                      UserAccount.id == Activity.student_id, UserAccount.hostel_code == Activity.hostel_code,
@@ -125,6 +119,8 @@ class AttendanceRecords(HostelRecords):
             query = query.where(UserAccount.department_code == actor.department_code)
         if session_id is not None:
             query = query.where(Activity.session_id == session_id)
+        if begin is not None:
+            query = query.where(Activity.recorded_at >= begin, Activity.recorded_at < end)
         if before is not None:
             query = query.where(Activity.id < before)
         return self.session.execute(query.order_by(Activity.id.desc()).limit(limit)).all()
@@ -139,7 +135,7 @@ class AttendanceRecords(HostelRecords):
 
     def roster(self, hostel, session_id):
         query = (select(UserAccount.id, UserAccount.usn, UserAccount.full_name, Activity.id.label("attendance_id"),
-                        self.effective_effect(), Activity.recorded_at).select_from(UserAccount).outerjoin(Activity, and_(
+                        self.effective_effect(), Activity.recorded_at, Activity.method).select_from(UserAccount).outerjoin(Activity, and_(
                             Activity.kind == "attendance", Activity.hostel_code == hostel,
                             Activity.session_id == session_id, Activity.student_id == UserAccount.id,
                         )).where(UserAccount.role == "student", UserAccount.hostel_code == hostel,

@@ -1,46 +1,6 @@
-:root {
-  color-scheme: light;
-  font: 16px/1.5 system-ui, sans-serif;
-  color: #27272a;
-  background: #f4f3f2;
-}
-
-body { margin: 0; }
-.masthead {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem 1.5rem;
-  justify-content: space-between;
-  padding: 1rem clamp(1rem, 6vw, 5rem);
-  border-bottom: .25rem solid #ad192e;
-  background: #25252a;
-  color: #fff;
-}
-.masthead span:first-child { font-weight: 750; }
-.card {
-  box-sizing: border-box;
-  width: min(32rem, calc(100% - 2rem));
-  margin: clamp(2rem, 8vh, 5rem) auto;
-  padding: clamp(1.25rem, 5vw, 2.5rem);
-  background: #fff;
-  border: 1px solid #dedcdb;
-  border-radius: .5rem;
-}
-h1 { margin: 0 0 1.25rem; line-height: 1.2; }
-form { display: grid; gap: .5rem; }
-label { font-weight: 650; }
-input, select, button {
-  box-sizing: border-box;
-  width: 100%;
-  padding: .7rem;
-  border: 1px solid #777279;
-  border-radius: .25rem;
-  font: inherit;
-}
-input, select { margin-bottom: .75rem; }
-button { border-color: #921326; background: #a9182c; color: #fff; font-weight: 650; cursor: pointer; }
-button:hover { background: #861022; }
-button:disabled { opacity: .7; cursor: default; }
-:focus-visible { outline: 3px solid #a9182c; outline-offset: 3px; }
-.feedback { margin: .35rem 0 0; color: #861022; }
-.feedback:empty { display: none; }
+/* Public sign-in and the shared account identity. */
+.login-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.75rem var(--page-pad); border-bottom:1px solid var(--line); background:var(--surface); }
+.login-header small { color:var(--muted); text-align:end; }
+.login-layout { min-height:calc(100dvh - 60px); display:grid; place-items:center; padding:var(--page-pad); }
+.login-layout .card { width:min(100%, 32rem); background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow); border-radius:var(--radius); padding:clamp(1.1rem, 5vw, 2rem); }
+#login-form > button { justify-self:stretch; }

@@ -3093,3 +3093,8 @@ Stop for developer review.
 ## Final QA Defect Corrections
 
 Developer-authorized scope is the three confirmed QA defects. The prompt directed, “Cancel must discard every unsaved modification,” “Reopening must display the latest persisted account details,” “Implement proper Unicode PDF rendering,” and “Fix the responsive layout using shared CSS where appropriate.” It required the targeted tests, a single complete pytest run, affected browser workflows including cross-device payment, Bandit, dependency and secret checks, and safe rollout preparation. The developer explicitly barred commits, pushes, deployments and automatic production data changes. Operator reported backup/restore, local PostgreSQL revision 0006 and a 12-field mapping rehearsal succeeded. No new production execution was authorized.
+
+
+## Deployed portal redesign and workflow simplification
+
+The developer reported deployed commit `bdba648`, production revision 0006 and an earlier 249-test baseline. They authorized a consolidated redesign in a clean checkout outside OneDrive, including strictly read-only attendance history, retirement of supervised attendance marks, manual complaints with no reopening, and one-field notice AI with review. They requested preserved historical data, payment behavior and Render automatic deployment. They did not authorize production writes, commits, pushes or deployment.

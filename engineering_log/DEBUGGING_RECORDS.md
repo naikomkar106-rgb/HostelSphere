@@ -161,3 +161,8 @@ The human directed the project to stop Gemini debugging and approved Groq Cloud 
 ## Final QA corrections, QA-001 through QA-003
 
 The original final QA evidence identified three issues. QA-001 reopened an existing dialog with the unsaved DOM values still present. QA-002 drew WinAnsi text after CP1252 substitution despite retaining the original in extraction metadata. QA-003 inherited end alignment from the controls' wrapping flex layout. All three locally reproduced findings were corrected and passed the targeted browser retest. The independent PDF extraction and Windows rendering checks also passed. Hosted retesting remains pending. The issue IDs refer to the original QA report.
+
+
+## Portal redesign verification findings
+
+The browser baseline harness initially expected a retained SQLite file, so it could not start from a clean checkout. The fixture now handles an absent retained database and still verifies that its state remains unchanged. A subsequent visual run exceeded the legitimate login limit by opening a sixth fixture session. The runner now reuses the existing Student context for checkout. Earlier local integration exposed global JavaScript name collisions when the logout script entered the shared shell, and the required historical `ai_assisted` field was missing from the new manual insert. Scoped the auth script to a private function and explicitly set the flag false. The targeted visual retest also identified the 42 px control minimum, corrected to the intended 44 px minimum.

@@ -26,3 +26,8 @@ The operator bootstrap, Admin account operations and warden registration use exi
 ## Historical implementation handoff
 
 The three prior design blockers are resolved in the documents. Preserve the approved scope. Phase 2 migration and execution require explicit approval. Technical choices such as geofence centers, fallback verifiers, audit retention, academic-year boundaries, thresholds and production configuration remain phase-level work. The [engineering logs](../engineering_log/TEST_DESIGN_RECORDS.md) retain the human-reported foundation results. No Phase 2 runtime result is recorded. See the [implementation roadmap](IMPLEMENTATION_PLAN.md).
+
+
+## Professional portal follow-up
+
+Reviewed the shared portal shell, narrowed role permissions, preserved data relationships and scope checks, and the migration-free operating model. Attendance and complaint legacy mutations are retired at the HTTP boundary and removed from service writes. The privacy trade-off is a public, locally screened notice instruction in place of topic-only egress. Review this behavior before hosted publication. See [the portal redesign](PORTAL_REDESIGN.md).

@@ -13,8 +13,8 @@ from testing.isolation import ROOT, ROLES, isolated_database, write_report
 
 ORIGIN = "http://testserver"
 API = "/api/v1"
-LANGUAGES = ("en", "hi", "mr", "kn")
-STAGES = ("model", "plain", "structured", "complaint", "solution",
+LANGUAGES = {"en": "English", "hi": "Hindi", "mr": "Marathi", "kn": "Kannada"}
+STAGES = ("model", "plain", "structured",
           *(f"notice_{language}" for language in LANGUAGES), "manual_fallback")
 FATAL = {"AI_AUTH_FAILED", "AI_ACCESS_DENIED", "AI_QUOTA_EXHAUSTED", "AI_MODEL_UNAVAILABLE"}
 SAMPLE = {"title": "Leaking tap", "description": "Water is leaking from a tap.",
@@ -82,12 +82,10 @@ async def manual_fallback(password, results):
     async with app.router.lifespan_context(app):
         app.state.ai.generator.secret = None
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
-            headers = await login(client, password, "student")
-            unavailable = await client.post(API + "/ai/complaint-assistance", headers=headers,
-                                            json={"mode": "draft", "description": "Leaking tap"})
-            assert unavailable.status_code == 503 and unavailable.json()["error"]["code"] == "AI_UNAVAILABLE"
-            assert (await client.post(API + "/complaints", headers=headers, json=SAMPLE)).status_code == 201
             headers = await login(client, password, "warden")
+            unavailable = await client.post(API + "/ai/notice-assistance", headers=headers,
+                                            json={"instruction": "Announce planned maintenance."})
+            assert unavailable.status_code == 503 and unavailable.json()["error"]["code"] == "AI_UNAVAILABLE"
             reply = await client.post(API + "/notices", headers=headers, json={
                 "title": "Sample maintenance notice", "body": "Work is planned.", "language": "en",
             })
@@ -100,12 +98,10 @@ async def workflows(password, model, results):
 
     app = create_app()
     async with (app.router.lifespan_context(app),
-                httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as student,
                 httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as warden,
                 httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as alternate):
         generator = app.state.ai.generator
         assert generator.model == model
-        student_headers = await login(student, password, "student")
         warden_headers = await login(warden, password, "warden")
         alternate_headers = await login(alternate, password, "other")
         upstream = None
@@ -140,37 +136,11 @@ async def workflows(password, model, results):
                 stop = code
             return None
 
-        complaint = await generate("complaint", student, student_headers, "/ai/complaint-assistance",
-                                   {"mode": "draft", "description": SAMPLE["description"]})
-        assert not (await student.get(API + "/complaints")).json()["data"]
-        submitted = SAMPLE
-        if complaint:
-            rejected = await student.post(API + "/complaints", headers=student_headers, json=complaint)
-            assert rejected.status_code == 422 and rejected.json()["error"]["code"] == "APPROVAL_REQUIRED"
-            submitted = complaint | {"approve_ai": True}
-        saved = await student.post(API + "/complaints", headers=student_headers, json=submitted)
-        assert saved.status_code == 201 and saved.json()["data"]["ai_assisted"] == bool(complaint)
-        if complaint:
-            results["complaint"] = {"state": "passed"}
-        item = saved.json()["data"]["id"]
-        solution = await generate("solution", warden, warden_headers, "/ai/complaint-assistance",
-                                  {"mode": "solution", "complaint_id": item})
-        if solution:
-            resource = API + f"/complaints/{item}"
-            assert (await warden.get(resource)).json()["data"]["suggested_solution"] is None
-            body = {field: solution[field] for field in ("draft_token", "suggested_solution")}
-            assert (await warden.put(resource + "/solution-review", headers=warden_headers,
-                                     json=body | {"approve": False})).status_code == 422
-            reviewed = await warden.put(resource + "/solution-review", headers=warden_headers,
-                                        json=body | {"approve": True})
-            assert reviewed.status_code == 200 and reviewed.json()["data"]["status"] == "submitted"
-            results["solution"] = {"state": "passed"}
-
         for language in LANGUAGES:
             client, headers = (alternate, alternate_headers) if language == "kn" else (warden, warden_headers)
             name = f"notice_{language}"
             draft = await generate(name, client, headers, "/ai/notice-assistance",
-                                   {"topic": "Planned maintenance", "language": language})
+                                   {"instruction": f"Announce planned maintenance in {LANGUAGES[language]}."})
             if draft:
                 saved = await client.post(API + "/notices", headers=headers, json=draft)
                 assert saved.status_code == 201
@@ -187,7 +157,7 @@ async def workflows(password, model, results):
 async def main():
     started = monotonic()
     results = {stage: {"state": "skipped"} for stage in STAGES}
-    report = {"provider": "Groq Cloud", "checks": results, "maximum_provider_requests": 9}
+    report = {"provider": "Groq Cloud", "checks": results, "maximum_provider_requests": 7}
     try:
         settings = configuration()
         key = settings.groq_api_key.get_secret_value() if settings.groq_api_key else ""

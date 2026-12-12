@@ -1,9 +1,19 @@
-.attendance-columns, .attendance-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.attendance-stats > div { padding: .75rem; border: 1px solid #dedcdb; border-left: .25rem solid #a9182c; border-radius: .35rem; }
-.attendance-stats dd { margin: 0; font-weight: 700; font-size: 1.5rem; }
-#attendance-qr { width: min(100%, 15rem); background: #fff; }
-#attendance-camera { width: min(100%, 25rem); }
-#qr-text { overflow-wrap: anywhere; }
-.attendance-roster { width: 100%; border-collapse: collapse; }
-.attendance-roster th, .attendance-roster td { padding: .5rem; text-align: left; border-bottom: 1px solid #dedcdb; overflow-wrap: anywhere; }
-@media (max-width: 38rem) { .attendance-columns { grid-template-columns: 1fr; } }
+/* Scheduling keeps time controls together independently of the page width. */
+.attendance-schedule { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; align-items:start; max-width:56rem; }
+.attendance-schedule > button { justify-self:start; }
+.attendance-schedule > div { min-width:0; }
+.attendance-schedule input[type="date"] { width:100%; }
+.attendance-time { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.4rem; }
+.attendance-time > label { display:grid; gap:.2rem; font-weight:500; font-size:.8rem; color:var(--muted); }
+.attendance-time input, .attendance-time select { width:100%; }
+.geofence-settings { grid-column:1/-1; }
+.geofence-settings[open] { padding-block-end:.75rem; }
+.attendance-columns { display:grid; gap:.75rem; }
+.attendance-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap:.65rem; }
+.attendance-stats > div { padding:.65rem .8rem; border:1px solid var(--line); border-radius:.5rem; }
+.attendance-stats dd { margin:0; font-weight:750; font-size:1.35rem; }
+#attendance-qr { width:min(100%,15rem); background:white; }
+#attendance-camera { width:min(100%,25rem); }
+.attendance-roster td, #attendance-history td { white-space:nowrap; }
+@media (max-width: 64rem) { .attendance-schedule { grid-template-columns:repeat(2,minmax(0,1fr)); } .attendance-date-group { grid-column:1/-1; } }
+@media (max-width: 36rem) { .attendance-schedule { grid-template-columns:minmax(0,1fr); gap:.75rem; } }

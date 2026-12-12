@@ -10,3 +10,8 @@ The in-app provider receives fixed general operational concepts derived locally.
 ## Final QA corrections
 
 Codex implemented the scoped fixes and test extensions, ran local verification and reviewed rendered PDF and browser images. It did not make provider calls or transmit receipt data to an external service during the retest. Hosted release approval and verification remain with the operator.
+
+
+## Portal redesign session
+
+Codex inspected the deployed source baseline, implemented the approved changes and used local automated tests and rendered browser screenshots. Notice behavior was exercised through synthetic mocked responses. The session did not send production user data to a provider.

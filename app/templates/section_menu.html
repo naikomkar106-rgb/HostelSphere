@@ -1,18 +1,22 @@
-<details class="section-menu">
-  <summary>Menu</summary>
-  <nav aria-label="HostelSphere">
-    <a href="/home">Dashboard</a>
-    {% if identity and identity.role == 'warden' and not identity.admin_scope %}<a href="/warden/students/new">Add Student</a>{% endif %}
-    {% if identity and identity.role == 'warden' %}
+{% macro link(path, title, suffix='') %}
+<a href="{{ path }}{{ suffix }}"{% if request.url.path == path or (path == '/home' and request.url.path.startswith('/home/')) %} aria-current="page"{% endif %}>{{ title }}</a>
+{% endmacro %}
+<aside class="dashboard-sidebar" data-folded>
+  <nav id="role-navigation" class="dashboard-nav" aria-label="HostelSphere">
+    {{ link('/home', 'Dashboard') }}
+    {% if identity.role == 'admin' or identity.admin_scope %}{{ link('/admin/users', 'User Management') }}{% endif %}
+    {% if identity.role == 'warden' %}
       {% set suffix = ('?hostel=' ~ identity.hostel_code | urlencode) if identity.admin_scope else '' %}
-      <a href="/warden/rooms{{ suffix }}">Rooms</a><a href="/warden/visitors{{ suffix }}">Visitors</a>
-      <a href="/attendance{{ suffix }}">Attendance</a><a href="/fees{{ suffix }}">Fees</a>
-      <a href="/complaints{{ suffix }}">Complaints</a><a href="/notices{{ suffix }}">Notices</a>
-    {% elif identity and identity.role == 'student' %}
-      <a href="/attendance">Attendance</a><a href="/fees">Fees</a><a href="/complaints">Complaints</a><a href="/notices">Notices</a>
-    {% elif identity and identity.role in ('hod','principal') %}
-      <a href="/attendance">Attendance</a><a href="/notices">Notices</a>
+      {% if not identity.admin_scope %}{{ link('/warden/students/new', 'Add Student') }}{% endif %}
+      {{ link('/warden/rooms', 'Manage hostel rooms', suffix) }}{{ link('/attendance', 'Attendance', suffix) }}
+      {{ link('/complaints', 'Complaints', suffix) }}{{ link('/warden/visitors', 'Visitors', suffix) }}
+      {{ link('/fees', 'Hostel fees', suffix) }}{{ link('/notices', 'Notices', suffix) }}
+    {% elif identity.role == 'student' %}
+      {{ link('/attendance', 'Attendance') }}{{ link('/fees', 'Hostel fees') }}
+      {{ link('/complaints', 'Complaints') }}{{ link('/notices', 'Notices') }}
+    {% elif identity.role in ('hod', 'principal') %}
+      {{ link('/attendance', 'Attendance') }}{{ link('/notices', 'Notices') }}
     {% endif %}
-    <a href="/account/password">Change My Password</a>
+    {{ link('/account/password', 'Change My Password') }}
   </nav>
-</details>
+</aside>

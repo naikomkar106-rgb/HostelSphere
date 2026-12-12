@@ -10,11 +10,12 @@
 <script src="{{ url_for('static', path='js/rooms.js') }}" defer></script>
 </head>
 <body>
-  <header class="masthead"><a href="/home">HostelSphere</a><span>KLE Technological University</span>{% include "section_menu.html" %}</header>
-  <main class="room-workspace" data-csrf="{{ csrf_token }}" data-hostel="{{ hostel if admin_scope else '' }}">
+  <div class="dashboard-layout">
+{% include "portal_header.html" %}
+  <main id="portal-content" class="portal-content room-workspace" data-csrf="{{ csrf_token }}" data-hostel="{{ hostel if admin_scope else '' }}">
     {% if admin_scope %}<p>Administrator · Hostel {{ hostel }} · <a href="/home">Change hostel</a></p>{% endif %}
     <header class="room-heading">
-      <div><p class="hostel-name">{{ hostel | scope_label }}</p><h1>Room management</h1></div>
+      <h1>Room management</h1>
       <button type="button" id="refresh-rooms">Refresh</button>
     </header>
     <dl class="room-stats">
@@ -90,5 +91,6 @@
     </dialog>
     <noscript>Enable JavaScript to load, configure, and allocate rooms.</noscript>
   </main>
+</div>
 </body>
 </html>

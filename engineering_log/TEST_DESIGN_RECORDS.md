@@ -271,3 +271,8 @@ The provider-specific mocked suite now checks Groq wire format, the strict respo
 - Warden quick actions check seven equal-height controls, touch sizing, wrapping and overflow at 320, 375, 390, 430, 768 and 1440 px. The narrow and desktop layouts were visually reviewed.
 
 Actual local results were 9 passing focused PDF tests, 3 passing targeted browser cases, 4 passing affected workflows and 249 passing full regression tests. Browser and audit run groups overlap in functionality and are reported separately.
+
+
+## Professional portal verification design
+
+Verify that retired attendance correction and password routes reject authorized writes and that historical rows remain available and scoped. Verify manual complaint lifecycle, final resolution, route retirement, old audit preservation and hosted identity display boundaries. Exercise the single notice input with retained consequences, privacy gates, language, manual fallback, preview, replacement confirmation, regeneration and explicit publication. Compare paired synthetic browser screenshots across the five roles and requested widths. Verify password touch targets, existing Admin dialog cancel, a real decodable simulator QR with two contexts, receipts and ledger idempotency.

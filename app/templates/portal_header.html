@@ -1,0 +1,16 @@
+<a class="dashboard-skip" href="#{{ 'dashboard' if request.url.path.startswith('/home') else 'account-workspace' if request.url.path.startswith(('/admin/users', '/account/', '/warden/students')) else 'portal-content' }}">Skip to content</a>
+<header class="portal-header">
+  <a class="portal-brand" href="/home"><span class="portal-monogram" aria-hidden="true">HS</span> HostelSphere</a>
+  <span class="portal-scope">{{ (identity.hostel_code or identity.department_code) | scope_label or 'Campus' }}</span>
+  <button class="mobile-menu-toggle secondary" type="button" aria-expanded="false" aria-controls="role-navigation">Menu</button>
+  <div class="portal-account">
+    <details class="account-menu"><summary>{{ identity.full_name or ('HOD' if identity.role == 'hod' else identity.role | capitalize) }}{% if identity.full_name %}<small>{{ 'Administrator' if identity.admin_scope or identity.role == 'admin' else ('HOD' if identity.role == 'hod' else identity.role | capitalize) }}</small>{% endif %}</summary>
+      <a href="/account/password">Change My Password</a>
+    </details>
+    <form id="logout-form" method="post" action="/api/v1/auth/logout" data-csrf="{{ csrf_token }}">
+      <button class="secondary" type="submit" disabled>Sign out</button>
+      <p id="auth-feedback" class="feedback" role="status"></p>
+    </form>
+  </div>
+</header>
+{% include "section_menu.html" %}

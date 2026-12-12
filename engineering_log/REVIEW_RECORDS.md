@@ -116,3 +116,8 @@ The human-approved provider decision is documented in [ADR-004](../docs/adr/ADR-
 ## Final QA correction review
 
 Agent verification resolved the three scoped defects. The complete regression suite passed 249 tests in 62.57 seconds. Four affected browser workflows passed in 18.53 seconds, including independent laptop/phone checkout contexts. Bandit reported no findings, no scanner errors and no exclusions. Dependency integrity and the secret scan passed. The operator's successful backup/restore, local PostgreSQL 0006 migration and 12-field mapping rehearsal are separately human-reported. The correction retest used disposable SQLite and synthetic records. The retained SQLite SHA-256 was unchanged. No production database, Render deploy, Git index or remote was changed. Hosted verification and physical-device checks remain pending. No additional migration is required for the corrections. The complete UAT release still requires the reviewed migration and scope mapping at revision 0006.
+
+
+## Professional portal redesign review
+
+Agent verification covered the approved local redesign, the retired routes, scoped attendance, manual complaint workflows, mocked notice writing, visitor management, two-context sandbox payments and multilingual receipts. The single full pytest run produced 248 passes and one stale absolute-link assertion, corrected and passed in the focused 34-test rerun. The affected Chromium run passed all 13 cases, and the final focused browser subset passed all three. Visual evidence used paired synthetic screenshots. Local security checks found no Bandit findings, dependency conflicts or secret findings. No new schema revision is required. The operator has not yet approved publication from this checkout.

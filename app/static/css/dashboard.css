@@ -1,38 +1,16 @@
-.dashboard-layout { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); min-height: 100vh; }
-.dashboard-skip { position: absolute; left: .75rem; top: .75rem; transform: translateY(-180%); z-index: 10; }
-.dashboard-skip:focus { transform: none; background: #fff; padding: .5rem; }
-.dashboard-sidebar { background: #232326; color: #fff; padding: 1.4rem 1rem; display: flex; flex-direction: column; gap: 1.4rem; }
-.dashboard-brand { border-bottom: 3px solid #a9182c; padding: .25rem .5rem 1rem; }
-.dashboard-brand a { color: #fff; text-decoration: none; font-size: 1.25rem; font-weight: 750; }
-.dashboard-brand small { display: block; margin-top: .35rem; color: #e4e3e2; }
-.dashboard-nav { display: grid; gap: .25rem; }
-.dashboard-nav a { color: #fff; padding: .65rem .55rem; border-radius: .35rem; text-decoration: none; }
-.dashboard-nav a[aria-current], .dashboard-nav a:hover { background: #49484c; }
-.dashboard-sidebar form { margin-top: auto; }
-.dashboard-sidebar .feedback { color: #ffd7db; }
-#dashboard { padding: clamp(1rem, 4vw, 3rem); max-width: 82rem; width: 100%; box-sizing: border-box; }
-.dashboard-header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
-.dashboard-header h1 { margin: 0 0 .5rem; }
-.dashboard-header p { margin: .2rem 0; }
-.dashboard-filter { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.dashboard-filter input { max-width: 9.5rem; }
-.dashboard-filter button { width: auto; }
-#dashboard-status { min-height: 1.4em; color: #584f50; }
-.dashboard-panel { background: #fff; border: 1px solid #dedcdb; border-radius: .55rem; margin-block: 1rem; padding: clamp(.85rem, 2vw, 1.4rem); }
-.dashboard-panel h2 { margin: 0 0 .9rem; font-size: 1.2rem; }
-.dashboard-values { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
-.dashboard-values div { border-left: .25rem solid #a9182c; border-radius: .25rem; background: #f6f4f3; padding: .7rem .8rem; }
-.dashboard-values dt { font-size: .9rem; }
-.dashboard-values dd { margin: .25rem 0 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
-.dashboard-table { overflow-x: auto; }
-.dashboard-table table { width: 100%; border-collapse: collapse; }
-.dashboard-table th, .dashboard-table td { padding: .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid #e9e6e5; }
-.dashboard-table thead { background: #f6f4f3; }
-.dashboard-sidebar a:focus-visible, .dashboard-filter button:focus-visible { outline: 2px solid #ee7e8d; outline-offset: 3px; }
-@media (max-width: 53rem) {
-  .dashboard-layout { grid-template-columns: minmax(0, 1fr); }
-  .dashboard-sidebar { display: grid; gap: .75rem; padding: 1rem; }
-  .dashboard-brand { padding-bottom: .6rem; }
-  .dashboard-nav { display: flex; flex-wrap: wrap; }
-  .dashboard-sidebar form { margin: 0; justify-self: start; }
-}
+/* Dashboard-specific metrics and filters. */
+.dashboard-header { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
+.dashboard-header p { margin:.2rem 0; color:var(--muted); }
+.dashboard-filter { display:flex; flex-wrap:wrap; gap:.65rem; align-items:end; }
+.dashboard-filter label { display:block; margin-bottom:.2rem; }
+#account-filter > .filter-field { flex:1 1 8rem; }
+#account-filter > .filter-field:first-child { flex-basis:16rem; }
+#account-filter .filter-field :is(input, select) { width:100%; }
+.dashboard-filter input[type="number"] { inline-size:9rem; }
+.dashboard-values { margin:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap:.65rem; }
+.dashboard-values div { border:1px solid var(--line); border-radius:.45rem; background:#faf9fa; padding:.65rem .75rem; }
+.dashboard-values dt { font-size:.88rem; color:var(--muted); }
+.dashboard-values dd { margin:.2rem 0 0; font-size:1.35rem; font-weight:750; overflow-wrap:anywhere; }
+#dashboard-content { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+#dashboard-content > .dashboard-panel { margin:0; }
+@media(max-width: 56rem) { #dashboard-content { grid-template-columns:minmax(0,1fr); } }

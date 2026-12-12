@@ -69,11 +69,7 @@ def new_session(service, people):
 
 
 def qr(service, people, session_id):
-    return service.issue(people["warden"], session_id, "qr")["qr_token"]
-
-
-def supervised_password(service, people, session_id):
-    return service.issue(people["warden"], session_id, "password")["attendance_password"]
+    return service.issue(people["warden"], session_id)["qr_token"]
 
 
 def assert_problem(callback, expected):
@@ -97,7 +93,7 @@ def test_session_default_settings_persist_and_close(attendance_fixture):
     assert_problem(lambda: service.close(people["other_warden"], session_id), "ATTENDANCE_NOT_FOUND")
     service.close(warden, session_id)
     assert fresh_instance.sessions_list(student, None, 20, None)["data"] == []
-    assert_problem(lambda: service.issue(warden, session_id, "password"), "SESSION_CLOSED")
+    assert_problem(lambda: service.issue(warden, session_id), "SESSION_CLOSED")
 
 
 @pytest.mark.parametrize("offset_ms,accepted", [(-1, True), (0, False), (1, False)])
@@ -114,14 +110,15 @@ def test_exact_qr_expiry(attendance_fixture, offset_ms, accepted):
 
 
 @pytest.mark.parametrize("offset_ms,accepted", [(-1, True), (0, False), (1, False)])
-def test_exact_session_expiry_rejects_old_password(attendance_fixture, offset_ms, accepted):
+def test_exact_session_expiry_rejects_qr(attendance_fixture, offset_ms, accepted):
     service, _, people, clock = attendance_fixture
     session_id = new_session(service, people)
-    password = supervised_password(service, people, session_id)
-    clock[0] += timedelta(minutes=15, milliseconds=offset_ms)
-    check = lambda: service.check_password(people["warden"], session_id, people["student"].id, password)
+    clock[0] += timedelta(minutes=14, seconds=59)
+    token = qr(service, people, session_id)
+    clock[0] += timedelta(seconds=1, milliseconds=offset_ms)
+    check = lambda: service.check_qr(people["student"], session_id, token, 0, 0)
     if accepted:
-        assert check()["method"] == "password"
+        assert check()["method"] == "qr_gps"
     else:
         assert_problem(check, "SESSION_CLOSED")
 
@@ -142,23 +139,20 @@ def test_geofence_boundary_and_haversine(attendance_fixture, monkeypatch, distan
         assert_problem(check, "OUTSIDE_GEOFENCE")
 
 
-def test_scope_invalid_inputs_and_cross_method_duplicate(attendance_fixture):
+def test_scope_invalid_inputs_and_qr_duplicate(attendance_fixture):
     service, _, people, _ = attendance_fixture
     session_id = new_session(service, people)
     token = qr(service, people, session_id)
-    password = supervised_password(service, people, session_id)
     warden, student = people["warden"], people["student"]
     assert_problem(lambda: service.check_qr(student, session_id, token, 0, 181), "LOCATION_INVALID")
     assert_problem(lambda: service.check_qr(student, session_id, "tampered", 0, 0), "QR_INVALID")
     assert_problem(lambda: service.check_qr(people["outside"], session_id, token, 0, 0), "WRONG_HOSTEL")
-    assert_problem(lambda: service.check_password(student, session_id, student.id, password), "ROLE_FORBIDDEN")
-    assert_problem(lambda: service.check_password(warden, session_id, student.id, "wrong"), "ATTENDANCE_PASSWORD_INVALID")
-    assert_problem(lambda: service.check_password(warden, session_id, people["outside"].id, password), "STUDENT_NOT_FOUND")
-    assert service.check_password(warden, session_id, student.id, password)["method"] == "password"
+    assert_problem(lambda: service.check_qr(warden, session_id, token, 0, 0), "ROLE_FORBIDDEN")
+    assert service.check_qr(student, session_id, token, 0, 0)["method"] == "qr_gps"
     assert_problem(lambda: service.check_qr(student, session_id, token, 0, 0), "ATTENDANCE_DUPLICATE")
 
 
-def test_corrections_preserve_records_and_scoped_roster(attendance_fixture):
+def test_legacy_void_is_read_only_and_roster_remains_scoped(attendance_fixture):
     service, factory, people, _ = attendance_fixture
     session_id = new_session(service, people)
     token = qr(service, people, session_id)
@@ -168,25 +162,23 @@ def test_corrections_preserve_records_and_scoped_roster(attendance_fixture):
     with factory() as db:
         table = HostelActivity.__table__
         original = db.execute(select(table).where(table.c.id == item_id)).one()
-    assert_problem(lambda: service.correct(people["other_warden"], item_id, "void", "Outside scope"),
-                   "ATTENDANCE_NOT_FOUND")
-    service.correct(people["warden"], item_id, "void", "Initial correction")
+    with factory.begin() as db:
+        db.add(HostelActivity(kind="correction", hostel_code=HOSTEL, actor_id=people["warden"].id,
+                              attendance_id=item_id, correction_effect="void", correction_reason="Historical evidence"))
     roster = service.history(people["warden"], session_id, True, 20, None)
     assert roster["summary"] == {"present": 1, "absent": 0, "pending": 1}
-    assert_problem(lambda: service.correct(people["warden"], item_id, "void", "Already void"),
-                   "CORRECTION_STATE_CONFLICT")
-    service.correct(people["warden"], item_id, "reinstate", "Reviewed evidence")
+    assert any(row["voided"] and row["recorded_at"] for row in roster["roster"])
+    assert next(row for row in roster["data"] if row["id"] == item_id)["effective_state"] == "void"
     with factory() as db:
         assert db.execute(select(table).where(table.c.id == item_id)).one() == original
         audit = db.scalars(select(HostelActivity).where(HostelActivity.attendance_id == item_id)
                            .order_by(HostelActivity.id)).all()
         assert [(event.correction_effect, event.correction_reason) for event in audit] == [
-            ("void", "Initial correction"), ("reinstate", "Reviewed evidence"),
+            ("void", "Historical evidence"),
         ]
     assert len(service.history(people["principal"], None, False, 20, None)["data"]) == 2
     assert [row["id"] for row in service.history(people["hod"], None, False, 20, None)["data"]] == [item_id]
     assert service.history(people["outside"], None, False, 20, None)["data"] == []
-    assert_problem(lambda: service.correct(people["hod"], item_id, "void", "Forbidden"), "ROLE_FORBIDDEN")
 
 
 def test_simultaneous_checkins_commit_only_once(attendance_fixture):
@@ -195,20 +187,16 @@ def test_simultaneous_checkins_commit_only_once(attendance_fixture):
     token = qr(service, people, session_id)
     barrier = Barrier(2, timeout=5)
 
-    def submit(method):
+    def submit(_):
         barrier.wait()
         try:
-            if method == "qr":
-                service.check_qr(people["student"], session_id, token, 0, 0)
-            else:
-                service.check_password(people["warden"], session_id, people["student"].id, password)
+            service.check_qr(people["student"], session_id, token, 0, 0)
             return "accepted"
         except OperationProblem as failure:
             return failure.code
 
-    password = supervised_password(service, people, session_id)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        outcomes = list(pool.map(submit, ("qr", "password")))
+        outcomes = list(pool.map(submit, range(2)))
     assert sorted(outcomes) == ["ATTENDANCE_DUPLICATE", "accepted"]
     with factory() as db:
         rows = db.scalars(select(HostelActivity).where(HostelActivity.session_id == session_id)).all()
@@ -246,5 +234,17 @@ def test_attendance_routes_enforce_role_csrf_and_bounds(attendance_fixture):
                 body = {"qr_token": proof.json()["data"]["qr_token"], "latitude": 0, "longitude": 0}
                 assert (await client.post(path + "/check-ins/qr", headers=origin, json=body)).status_code == 403
                 assert (await client.post(path + "/check-ins/qr", headers=student, json=body)).status_code == 201
-                assert "latitude" not in (await client.get(API + "/records")).json()["data"][0]
+                item = (await client.get(API + "/records")).json()["data"][0]
+                assert "latitude" not in item
+                warden = await login("staff_id", "ATT-WARDEN")
+                assert (await client.post(path + "/qr-token?credential=password", headers=warden)).status_code == 410
+                assert (await client.post(path + "/check-ins/password", headers=warden,
+                                          json={"student_id": 1, "attendance_password": "retired"})).status_code == 410
+                correction = API + f"/records/{item['id']}/corrections"
+                assert (await client.post(correction, headers=origin, json={"effect": "void"})).status_code == 403
+                assert (await client.post(correction, headers=warden,
+                                          json={"effect": "void", "reason": "Retired"})).status_code == 410
+                history = (await client.get(API + "/records")).json()["data"]
+                assert len(history) == 1 and history[0]["effective_state"] == "recorded"
+                assert history[0]["corrections"] == []
     asyncio.run(scenario())

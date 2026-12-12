@@ -62,6 +62,8 @@ Sharing capacity has no effect on the annual fee. Attached bathroom confirmation
 
 ### Complaint — complaints
 
+Historical fields below remain in the schema. The current service accepts only manual submissions. Resolved is final, and reopening and AI solution writes are retired. Previously reopened items can progress to resolution.
+
 | Field | Type | Null | Key, default or constraint |
 | --- | --- | --- | --- |
 | student_id | Integer | NN | FK users.id. Complaint owner. |
@@ -90,6 +92,8 @@ Sharing capacity has no effect on the annual fee. Attached bathroom confirmation
 **Privacy.** Complaint text can contain sensitive details. Expose solution drafts to authorized wardens only. Minimize Groq input to fixed operational concepts and avoid copying raw complaint bodies into logs.
 
 ### HostelActivity — hostel_activities
+
+New attendance rows are always QR/GPS. The service exposes no attendance correction or supervised password write. The stored method, correction and complaint-reopening variants below are retained for history, including effective void state. Visitor checkout and its separate correction audit remain operational.
 
 One table for operational events with six explicit row kinds. Conditional fields must be populated only for their listed kinds.
 

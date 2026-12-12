@@ -1,14 +1,12 @@
 """Persisted attendance sessions, short-lived proofs and audit-safe check-ins."""
 
-from base64 import urlsafe_b64encode
 from datetime import date, datetime, time, timedelta
-from hmac import compare_digest, digest
+from hmac import digest
 from math import asin, cos, isfinite, radians, sin, sqrt
 
 import jwt
 from sqlalchemy.exc import IntegrityError
 
-from app.core.auth_security import LoginRateLimiter
 from app.core.qr import qr_image
 from app.core.institution import INDIA
 from app.repositories.hostel_settings import lock_hostel
@@ -57,9 +55,7 @@ class AttendanceService(HostelOperations):
     def __init__(self, sessions, key, *, clock=utc_now):
         super().__init__(sessions, key, b"attendance-cursor/v1")
         self.qr_key = digest(key, b"hostelsphere/attendance-qr/v1", "sha256")
-        self.password_key = digest(key, b"hostelsphere/attendance-password/v1", "sha256")
         self.clock = clock
-        self.attempts = LoginRateLimiter()
 
     @staticmethod
     def _event(records, hostel, item_id, kind, *, lock=False):
@@ -138,18 +134,12 @@ class AttendanceService(HostelOperations):
 
         return self.write(actor, operation)
 
-    def _password(self, item):
-        key = f"{item.id}:{item.opened_at.isoformat()}".encode("ascii")
-        return urlsafe_b64encode(digest(self.password_key, key, "sha256")).decode("ascii")[:12]
-
-    def issue(self, actor, session_id, credential, scan_url=None):
+    def issue(self, actor, session_id, scan_url=None):
         hostel = self.hostel(actor, "warden")
         with self.sessions() as db:
             item = self._event(self.records_type(db), hostel, session_id, "session")
             now = self.clock()
             self._require_open(item, now)
-            if credential == "password":
-                return {"attendance_password": self._password(item), "expires_at": item.closes_at}
             self._center(item)
             expiry = min(now + timedelta(seconds=QR_SECONDS), item.closes_at)
             token = jwt.encode({"sid": item.id, "hostel": hostel, "exp": expiry.timestamp()},
@@ -172,8 +162,9 @@ class AttendanceService(HostelOperations):
             raise OperationProblem(422, "QR_INVALID", "The QR token is invalid for this session.") from None
         return claims
 
-    def _checkin(self, actor, session_id, student_id, method, verify):
-        hostel = self.hostel(actor, "student" if method == "qr_gps" else "warden")
+    def _checkin(self, actor, session_id, verify):
+        hostel = self.hostel(actor, "student")
+        student_id = actor.id
 
         def operation(records):
             item = self._event(records, hostel, session_id, "session", lock=True)
@@ -186,7 +177,7 @@ class AttendanceService(HostelOperations):
                 raise OperationProblem(409, "ATTENDANCE_DUPLICATE", "Attendance already exists for this session.")
             record = records.save(HostelActivity(
                 kind="attendance", hostel_code=hostel, actor_id=actor.id, student_id=student_id,
-                session_id=item.id, method=method, recorded_at=now,
+                session_id=item.id, method="qr_gps", recorded_at=now,
             ))
             return attendance_view(record, staff=actor.role == "warden")
 
@@ -217,20 +208,9 @@ class AttendanceService(HostelOperations):
             if distance_metres(*self._center(item), latitude, longitude) > item.geofence_radius_m:
                 raise OperationProblem(403, "OUTSIDE_GEOFENCE", "The reported location is outside the hostel geofence.")
 
-        return self._checkin(actor, session_id, actor.id, "qr_gps", verify)
+        return self._checkin(actor, session_id, verify)
 
-    def check_password(self, actor, session_id, student_id, password):
-        self.hostel(actor, "warden")
-        if self.attempts.retry_after(f"{actor.id}:{session_id}") is not None:
-            raise OperationProblem(429, "ATTENDANCE_RATE_LIMITED", "Too many password attempts. Try again later.")
-
-        def verify(item, now):
-            if not password.isascii() or not compare_digest(self._password(item), password):
-                raise OperationProblem(403, "ATTENDANCE_PASSWORD_INVALID", "The attendance password is invalid.")
-
-        return self._checkin(actor, session_id, student_id, "password", verify)
-
-    def history(self, actor, session_id, roster, limit, cursor):
+    def history(self, actor, session_id, roster, limit, cursor, day=None):
         if actor.role not in ("student", "warden", "principal", "hod") or (
                 actor.role == "hod" and not actor.department_code):
             raise OperationProblem(403, "ROLE_FORBIDDEN", "Access denied.")
@@ -238,18 +218,24 @@ class AttendanceService(HostelOperations):
             self.hostel(actor, actor.role)
         if roster and (actor.role != "warden" or session_id is None):
             raise OperationProblem(403, "ROLE_FORBIDDEN", "A session roster requires an assigned warden.")
-        scope = [actor.id, actor.role, actor.hostel_code, actor.department_code, session_id, roster, limit]
+        if day is not None and not 1900 <= day.year < 9999:
+            raise OperationProblem(422, "INVALID_DATE", "Select a valid attendance date.")
+        begin = datetime.combine(day, time.min, INDIA) if day else None
+        scope = [actor.id, actor.role, actor.hostel_code, actor.department_code, session_id, roster, limit,
+                 day.isoformat() if day else None]
         before = self.page_start(cursor, scope)
         with self.sessions() as db:
             records = self.records_type(db)
             if session_id is not None and actor.role in ("student", "warden"):
                 self._event(records, actor.hostel_code, session_id, "session")
-            rows = records.history(actor, session_id, before, limit + 1)
+            rows = records.history(actor, session_id, before, limit + 1, begin, begin + timedelta(days=1) if begin else None)
             items = []
             for item, effect, usn, name in rows:
                 view = attendance_view(item, effect, staff=actor.role == "warden")
+                if actor.role != "principal":
+                    view.update(usn=usn, full_name=name)
                 if actor.role == "warden":
-                    view.update(usn=usn, full_name=name, corrections=[])
+                    view["corrections"] = []
                 items.append(view)
             page = self.page_result(items, limit, scope)
             if actor.role == "warden":
@@ -264,8 +250,8 @@ class AttendanceService(HostelOperations):
                 closed = session.closed_at is not None or self.clock() >= session.closes_at
                 checked = [{"student_id": sid, "usn": usn, "full_name": name,
                             "present": aid is not None and effect != "void",
-                            "recorded_at": time if aid is not None and effect != "void" else None}
-                           for sid, usn, name, aid, effect, time in records.roster(actor.hostel_code, session_id)]
+                            "recorded_at": time, "method": method, "voided": effect == "void"}
+                           for sid, usn, name, aid, effect, time, method in records.roster(actor.hostel_code, session_id)]
                 present = sum(row["present"] for row in checked)
                 remaining = len(checked) - present
                 summary = {"present": present, "absent": remaining if closed else 0,
@@ -300,20 +286,3 @@ class AttendanceService(HostelOperations):
             counts["total"] += 1
             counts[row["status"]] += 1
         return result
-
-    def correct(self, actor, attendance_id, effect, reason):
-        hostel = self.hostel(actor, "warden")
-
-        def operation(records):
-            item = self._event(records, hostel, attendance_id, "attendance", lock=True)
-            void = records.latest_effect(item) == "void"
-            if void == (effect == "void"):
-                raise OperationProblem(409, "CORRECTION_STATE_CONFLICT", "The record already has that effective state.")
-            correction = records.save(HostelActivity(
-                kind="correction", hostel_code=hostel, actor_id=actor.id, attendance_id=item.id,
-                correction_effect=effect, correction_reason=reason,
-            ))
-            return {"id": correction.id, "attendance_id": item.id, "effect": effect,
-                    "created_at": correction.created_at}
-
-        return self.write(actor, operation)

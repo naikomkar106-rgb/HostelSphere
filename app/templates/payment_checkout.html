@@ -10,7 +10,7 @@
 <body class="pay-body">
 <main class="pay-card" id="checkout" data-reference="{{ order.reference }}" data-mode="{{ mode }}"
       data-csrf="{{ csrf_token }}" data-expires="{{ order.expires_at.isoformat() }}">
-  <header><a class="pay-brand" href="/fees">HostelSphere Pay</a><p class="simulation-label">SIMULATED PAYMENT — NO REAL MONEY TRANSFERRED</p></header>
+  <header><a class="portal-brand pay-brand" href="/fees"><span class="portal-monogram" aria-hidden="true">HS</span> HostelSphere Pay</a><p class="simulation-label">SIMULATED PAYMENT — NO REAL MONEY TRANSFERRED</p></header>
   <section id="pay-start" {% if order.status != 'pending' %}hidden{% endif %}>
     <h1>{{ 'Waiting for payment' if mode == 'qr' else 'Demo checkout' }}</h1>
     <p>Paying <strong>{{ order.hostel }}</strong></p>

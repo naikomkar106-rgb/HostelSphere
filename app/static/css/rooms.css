@@ -1,12 +1,10 @@
-.masthead a { color: #fff; font-weight: 750; text-decoration: none; }
-.room-workspace { width: min(82rem, calc(100% - 2rem)); margin: 2rem auto 4rem; }
 .room-heading, .room-card-heading, .room-actions {
   display: flex; align-items: center; justify-content: space-between; gap: .75rem;
 }
 .room-heading h1 { margin: 0; }
 .hostel-name { margin: 0 0 .25rem; color: #6c2631; font-weight: 650; }
 .room-workspace button { width: auto; }
-.room-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .65rem; }
+.room-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .65rem; }
 .room-stats > div, .room-position, .room-allocation {
   background: #fff; border: 1px solid #dedcdb; border-radius: .5rem; padding: .8rem;
 }
@@ -16,8 +14,8 @@
 .floor-tabs button[aria-selected="false"], #refresh-rooms, #cancel-config {
   background: #fff; color: #72212c; border-color: #b87c83;
 }
-.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .7rem; }
-.room-position { border-top: .25rem solid #78757b; min-height: 9.5rem; display: flex; flex-direction: column; }
+.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: .7rem; }
+.room-position { border-top: .18rem solid #78757b; display:grid; grid-template-rows:auto 1fr auto; min-height:7rem; }
 .room-position[data-state="available"] { border-top-color: #237257; }
 .room-position[data-state="partial"] { border-top-color: #956008; }
 .room-position[data-state="full"] { border-top-color: #ab2234; }
@@ -33,8 +31,6 @@
 .student-match input { width: auto; margin: .3rem 0 0; }
 #suggestion-list { display: grid; gap: .45rem; }
 .suggestion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }
-dialog { border: 1px solid #dedcdb; border-radius: .5rem; width: min(28rem, calc(100% - 3rem)); }
-dialog::backdrop { background: #25252a88; }
 @media (max-width: 36rem) {
   #student-search-form, #suggestion-form { grid-template-columns: 1fr; }
 }

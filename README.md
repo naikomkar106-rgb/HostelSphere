@@ -30,7 +30,7 @@ For Supabase use a PostgreSQL connection URL via `DATABASE_URL` and the psycopg 
 
 ### Optional AI assistance
 
-`GROQ_MODEL` defaults to `openai/gpt-oss-20b`. Set `GROQ_API_KEY` privately for a Groq Free-plan project to enable assistance. The existing HTTPX dependency is sufficient. Manual complaint and notice workflows are available with no key. Groq receives only fixed operational concepts derived locally, along with the selected language and tone for notices. Add precise facts locally and review the wording before approval. See [Groq structured output](https://console.groq.com/docs/structured-outputs) and [the provider decision](docs/adr/ADR-004-ai-provider-selection.md).
+`GROQ_MODEL` defaults to `openai/gpt-oss-20b`. Set `GROQ_API_KEY` privately for a Groq Free-plan project to enable assistance. The existing HTTPX dependency is sufficient. Manual complaint and notice workflows are available with no key. The optional notice assistant sends a locally screened public instruction with the output language and writing style. Do not enter personal or private information. Review the generated draft before explicitly approving publication. Complaint workflows are manual. New attendance is student QR/GPS only. See [Groq structured output](https://console.groq.com/docs/structured-outputs) and [the provider decision](docs/adr/ADR-004-ai-provider-selection.md).
 
 See [deployment readiness](docs/DEPLOYMENT.md) for the free Render Blueprint, environment, database migration sequence and `/healthz` check. Live migration, connectivity and deployment require separate authorization.
 

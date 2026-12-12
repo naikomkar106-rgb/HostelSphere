@@ -11,7 +11,7 @@ from app.core.auth_security import SESSION_COOKIE
 from app.core.config import get_settings
 from app.core.database import build_session_factory
 from app.main import create_app
-from app.models import HostelActivity, Room, UserAccount
+from app.models import Complaint, HostelActivity, Room, UserAccount
 from app.models.base import utc_now
 
 BASE = "http://testserver"
@@ -93,7 +93,7 @@ def test_complaint_submission_validation_and_csrf(records_fixture):
     run_http(scenario)
 
 
-def test_complaint_transitions_reopen_cycles_leave_audit_history(records_fixture):
+def test_complaint_status_is_final_and_legacy_reopen_history_is_preserved(records_fixture):
     factory, _ = records_fixture
 
     async def scenario(client):
@@ -104,7 +104,6 @@ def test_complaint_transitions_reopen_cycles_leave_audit_history(records_fixture
         item = created.headers["Location"]
         item_id = created.json()["data"]["id"]
         warden = await sign_in(client, "warden")
-        warden_cookie = client.cookies.get(SESSION_COOKIE)
 
         def select_session(cookie):
             client.cookies.clear()
@@ -120,22 +119,21 @@ def test_complaint_transitions_reopen_cycles_leave_audit_history(records_fixture
         assert [row["id"] for row in filtered.json()["data"]] == [item_id]
         assert (await change("resolved", status="reopened")).status_code == 409
 
-        for index, decision in enumerate(("rejected", "approved"), start=1):
-            select_session(student_cookie)
-            body = {"reason": f"Follow-up {index}"}
-            assert (await client.post(item + "/reopen-requests", headers=student, json=body)).status_code == 201
-            assert (await client.post(item + "/reopen-requests", headers=student, json=body)).status_code == 409
-            select_session(warden_cookie)
-            outcome = await change("resolved", reopen_decision=decision)
-            assert outcome.json()["data"]["status"] == ("reopened" if decision == "approved" else "resolved")
+        with factory.begin() as db:
+            row = db.get(Complaint, item_id)
+            row.reopen_requested = True
+            row.reopen_requested_at = row.resolved_at
+            row.reopen_reason = "Historical report"
+            db.add(HostelActivity(hostel_code=row.hostel_code, kind="complaint_reopen", actor_id=row.student_id,
+                                  complaint_id=item_id, reopen_action="requested", reopen_event_reason=row.reopen_reason))
+        assert (await change("resolved", reopen_decision="approved")).status_code == 422
+        select_session(student_cookie)
+        assert (await client.post(item + "/reopen-requests", headers=student, json={"reason": "New attempt"})).status_code == 410
         with factory() as db:
-            events = db.scalars(select(HostelActivity).where(
-                HostelActivity.complaint_id == item_id,
-            ).order_by(HostelActivity.id)).all()
-            assert [(e.reopen_action, e.reopen_event_reason) for e in events] == [
-                ("requested", "Follow-up 1"), ("rejected", "Follow-up 1"),
-                ("requested", "Follow-up 2"), ("approved", "Follow-up 2"),
-            ]
+            row = db.get(Complaint, item_id)
+            assert row.status == "resolved" and row.reopen_requested and row.reopen_reason == "Historical report"
+            assert db.scalars(select(HostelActivity.reopen_action).where(
+                HostelActivity.complaint_id == item_id)).all() == ["requested"]
     run_http(scenario)
 
 

@@ -16,6 +16,7 @@ let nextQR = 0;
 let qrRequest = false;
 let rosterBusy = false;
 let nextRoster = 0;
+let rosterData = null;
 let camera = null;
 let cameraVersion = 0;
 
@@ -72,11 +73,8 @@ function onSessionChanged() {
     nextRoster = 0;
     if (warden) {
         clearQR();
-        byId("password-output").hidden = true;
-        byId("password-output").textContent = "";
-        byId("fallback-password").value = "";
-        byId("attendance-roster").replaceChildren();
-        byId("fallback-student").replaceChildren();
+        byId("attendance-roster").replaceChildren(emptyHistory("Select a session to view its roster."));
+        rosterData = null;
         byId("present-count").textContent = "—";
         byId("absent-count").textContent = "—";
     }
@@ -93,7 +91,7 @@ async function loadSessions(preferred = sessionSelect?.value) {
         sessionSelect.append(empty);
     }
     for (const item of data) {
-        const option = element("option", "#" + item.id + " · " + stamp(item.opened_at) + (isOpen(item) ? " · Active" : item.closed_at || Date.now() >= Date.parse(item.closes_at) ? " · Closed" : " · Scheduled"));
+        const option = element("option", stamp(item.opened_at) + (isOpen(item) ? " · Active" : item.closed_at || Date.now() >= Date.parse(item.closes_at) ? " · Closed" : " · Scheduled"));
         option.value = item.id;
         sessionSelect.append(option);
     }
@@ -122,6 +120,43 @@ async function refreshQR(item) {
     }
 }
 
+function methodLabel(method) {
+    return method === "qr_gps" ? "QR and GPS" : method === "password" ? "Supervised password (historical)" : "—";
+}
+
+function attendanceRow(name, usn, day, time, method, state) {
+    const row = element("tr", "");
+    const status = element("td", "");
+    status.append(HostelUI.status(state === "void" ? "Voided" : HostelUI.label(state), state));
+    const fields = [HostelUI.date(day), time ? HostelUI.time(time) : "—", methodLabel(method)];
+    if (main.dataset.role !== "principal") fields.unshift(name || "—", usn || "—");
+    row.append(...fields.map(value => element("td", value)), status);
+    return row;
+}
+
+function emptyHistory(message) {
+    const row = element("tr", "");
+    const cell = element("td", message);
+    cell.colSpan = main.dataset.role === "principal" ? 4 : 6;
+    row.append(cell);
+    return row;
+}
+
+function renderRoster() {
+    if (!rosterData) return;
+    const {students, closed, day} = rosterData;
+    const search = byId("roster-search").value.trim().toLowerCase();
+    const status = byId("roster-status").value.toLowerCase();
+    const rows = [];
+    for (const student of students) {
+        const state = student.voided ? "void" : student.present ? "present" : closed ? "absent" : "pending";
+        if (status && status !== (state === "void" ? "voided" : state)) continue;
+        if (![student.full_name, student.usn].some(value => value?.toLowerCase().includes(search))) continue;
+        rows.push(attendanceRow(student.full_name, student.usn, day, student.recorded_at, student.method, state));
+    }
+    byId("attendance-roster").replaceChildren(...(rows.length ? rows : [emptyHistory("No matching students.")]));
+}
+
 async function refreshRoster(item) {
     rosterBusy = true;
     nextRoster = Date.now() + 5000;
@@ -134,23 +169,8 @@ async function refreshRoster(item) {
         byId("absent-count").textContent = closed ? result.closure.absent : result.closure.pending;
         byId("eligible-count").textContent = result.closure.total;
         byId("attendance-percent").textContent = result.closure.percentage + "%";
-        const students = result.roster;
-        const roster = byId("attendance-roster");
-        roster.replaceChildren(...students.map(student => {
-            const row = document.createElement("tr");
-            row.append(element("td", student.usn), element("td", student.full_name || "—"),
-                element("td", student.present ? "Present" : closed ? "Absent" : "Pending"),
-                element("td", student.recorded_at ? HostelUI.time(student.recorded_at) : "—"));
-            return row;
-        }));
-        const picker = byId("fallback-student");
-        const prior = picker.value;
-        picker.replaceChildren(...students.filter(row => !row.present).map(row => {
-            const option = element("option", (row.full_name ? row.full_name + " · " : "") + row.usn);
-            option.value = row.student_id;
-            return option;
-        }));
-        if ([...picker.options].some(option => option.value === prior)) picker.value = prior;
+        rosterData = {students: result.roster, closed, day: item.opened_at};
+        renderRoster();
     } catch (error) {
         if (selected()?.id === item.id) showError(error);
     } finally {
@@ -168,14 +188,9 @@ function tick() {
         : item ? "Attendance closed." : "No active session selected.";
     if (warden) {
         byId("close-session").disabled = !item || item.closed_at || now >= Date.parse(item.closes_at);
-        byId("generate-password").disabled = !active;
-        byId("fallback-student").disabled = !active || !byId("fallback-student").options.length;
-        byId("mark-password").disabled = byId("fallback-student").disabled;
         if (!active) {
             clearQR();
             byId("qr-countdown").textContent = "";
-            byId("password-output").hidden = true;
-            byId("password-output").textContent = "";
         } else {
             if (qrExpires && qrExpires <= now) {
                 qrExpires = 0;
@@ -205,48 +220,15 @@ function stopCamera() {
 }
 
 function historyRow(item) {
-    const card = element("article", "");
-    card.className = "record";
-    card.append(element("p", "Session #" + item.session_id + " · " + stamp(item.recorded_at)
-        + " · " + (item.method === "qr_gps" ? "QR and GPS" : "Supervised password")
-        + " · " + (item.effective_state === "void" ? "Voided" : "Recorded")));
-    if (warden) {
-        card.append(element("p", [item.full_name, item.usn].filter(Boolean).join(" · ") || "Student #" + item.student_id));
-        for (const audit of item.corrections) card.append(element("p", audit.effect + " · " + stamp(audit.created_at) + " · " + audit.reason));
-        const form = document.createElement("form");
-        form.method = "post";
-        const label = element("label", "Correction reason");
-        const reason = document.createElement("input");
-        reason.required = true;
-        reason.maxLength = 4000;
-        label.append(reason);
-        const voided = item.effective_state === "void";
-        const action = element("button", voided ? "Reinstate attendance" : "Void attendance");
-        action.type = "submit";
-        form.append(label, action);
-        form.addEventListener("submit", async (event) => {
-            event.preventDefault();
-            action.disabled = true;
-            try {
-                await request("/records/" + item.id + "/corrections", "POST",
-                    {effect: voided ? "reinstate" : "void", reason: reason.value.trim()});
-                feedback.textContent = "Attendance correction recorded.";
-                nextRoster = 0;
-                await loadHistory();
-            } catch (error) {
-                showError(error);
-            } finally {
-                action.disabled = false;
-            }
-        });
-        card.append(form);
-    }
-    return card;
+    return attendanceRow(item.full_name, item.usn, item.recorded_at, item.recorded_at, item.method,
+        item.effective_state === "void" ? "void" : "present");
 }
 
 async function loadHistory(append = false) {
     const requestId = ++historyVersion;
     const params = new URLSearchParams();
+    const date = byId("history-date").value;
+    if (date) params.set("day", date);
     if (append && historyCursor) params.set("cursor", historyCursor);
     moreHistory.disabled = true;
     try {
@@ -254,7 +236,7 @@ async function loadHistory(append = false) {
         if (requestId !== historyVersion) return;
         if (!append) historyList.replaceChildren();
         historyList.append(...result.data.map(historyRow));
-        if (!append && !result.data.length) historyList.append(element("p", "No attendance records."));
+        if (!append && !result.data.length) historyList.append(emptyHistory("No attendance records."));
         historyCursor = result.page.next_cursor;
         moreHistory.hidden = !historyCursor;
     } catch (error) {
@@ -320,36 +302,8 @@ if (warden) {
             showError(error);
         }
     });
-    byId("generate-password").addEventListener("click", async () => {
-        const item = selected();
-        if (!isOpen(item)) return;
-        try {
-            const result = await request("/sessions/" + item.id + "/qr-token?credential=password", "POST");
-            if (selected()?.id !== item.id || !isOpen(item)) return;
-            byId("password-output").textContent = result.data.attendance_password;
-            byId("password-output").hidden = false;
-        } catch (error) {
-            showError(error);
-        }
-    });
-    byId("password-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const item = selected();
-        if (!isOpen(item) || !byId("fallback-student").value) return;
-        try {
-            await request("/sessions/" + item.id + "/check-ins/password", "POST", {
-                student_id: Number(byId("fallback-student").value),
-                attendance_password: byId("fallback-password").value,
-            });
-            feedback.textContent = "Supervised check-in recorded.";
-            nextRoster = 0;
-            await loadHistory();
-        } catch (error) {
-            showError(error);
-        } finally {
-            byId("fallback-password").value = "";
-        }
-    });
+    byId("roster-search").addEventListener("input", renderRoster);
+    byId("roster-status").addEventListener("change", renderRoster);
 } else if (sessionSelect) {
     function setCode(raw) {
         const match = /#qr=([A-Za-z0-9_.-]{1,2048})$/.exec(raw);
@@ -368,7 +322,7 @@ if (warden) {
     }
     byId("scan-qr").addEventListener("click", async () => {
         if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window) && !window.jsQR) {
-            feedback.textContent = "In-app scanning is unavailable here. Scan with your phone camera, then open the attendance link, or ask your warden.";
+            feedback.textContent = "In-app scanning is unavailable here. Scan with your phone camera, then open the attendance link, then retry while the session is open.";
             return;
         }
         stopCamera();
@@ -444,11 +398,11 @@ if (warden) {
         event.preventDefault();
         const item = selected();
         if (checking) return;
-        if (!isOpen(item)) { feedback.textContent = "No open attendance session. Check the time or ask your warden."; return; }
+        if (!isOpen(item)) { feedback.textContent = "No open attendance session. Check the time then retry while the session is open."; return; }
         const qr_token = byId("scan-token").value.trim();
         if (!qr_token) return;
         if (!navigator.geolocation) {
-            feedback.textContent = "Location is unavailable. Ask for supervised fallback.";
+            feedback.textContent = "Location is unavailable. Allow location access in your browser settings, then retry.";
             return;
         }
         checking = true;
@@ -470,12 +424,13 @@ if (warden) {
             }
         }, () => {
             checking = false; tick();
-            feedback.textContent = "Location permission or access failed. Ask your warden for supervised fallback.";
+            feedback.textContent = "Location permission or access failed. Allow location access in your browser settings, then retry.";
         }, {enableHighAccuracy: true, timeout: 10000, maximumAge: 0});
     });
 }
 
 byId("refresh-history").addEventListener("click", () => loadHistory());
+byId("history-date").addEventListener("change", () => loadHistory());
 moreHistory.addEventListener("click", () => loadHistory(true));
 main.querySelectorAll("[data-enable]").forEach(button => { button.disabled = false; });
 loadHistory();

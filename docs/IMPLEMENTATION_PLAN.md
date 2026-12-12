@@ -31,3 +31,8 @@ Review local verification, deploy the readiness compatibility change with auto-d
 ## Academic evidence gates
 
 Before submission, verify at least five Prompt Records, five Inspection Records, three Test Design Records, and two genuine Debugging Records, plus architecture and security Review Records, ASCR and AI-use disclosure. Preserve the three accepted ADRs. If a required evidence category is incomplete, record the actual gap and obtain review.
+
+
+## Professional portal follow-up
+
+Implemented the shared portal shell and simplified attendance, complaints, notice and visitor workflows on the deployed commit baseline. Existing finance and account controls remain in use. Local results and remaining rollout verification are tracked in the [portal report](PORTAL_REDESIGN.md) and Engineering Logs. No migration was added.

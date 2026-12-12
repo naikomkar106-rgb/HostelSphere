@@ -16,6 +16,14 @@
         dateTime: value => day.format(new Date(value)) + " · " + time.format(new Date(value)),
         today: () => isoDay.format(new Date()),
         scope: code => labels[code] || code,
+        label: value => value.replaceAll("_", " ").replace(/^./, first => first.toUpperCase()),
+        status: (value, state) => {
+            const badge = document.createElement("span");
+            badge.className = "status-label";
+            badge.dataset.state = state;
+            badge.textContent = value;
+            return badge;
+        },
     };
     const sidebar = document.querySelector(".dashboard-sidebar");
     const toggle = document.querySelector(".mobile-menu-toggle");

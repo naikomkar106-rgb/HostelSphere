@@ -116,7 +116,7 @@ class Workflow:
         page.wait_for_url(self.origin + "/home")
         self.operation = f"{actor}: verify role-specific dashboard"
         self.expect(page.locator(f'#dashboard[data-role="{role}"]')).to_be_visible()
-        self.expect(page.get_by_role("heading", name=re.compile(rf"^{role} home$", re.IGNORECASE))).to_be_visible()
+        self.expect(page.get_by_role("heading", name=re.compile(rf"^{role} (home|dashboard)$", re.IGNORECASE))).to_be_visible()
         return page
 
     def goto(self, page, path):
@@ -238,26 +238,26 @@ def complaints(w):
     student.locator("#entry-category").select_option("plumbing")
     student.locator("#entry-priority").select_option("medium")
     student.get_by_role("button", name="Submit complaint").click()
-    w.expect(student.get_by_role("heading", name="Sample leaking tap")).to_be_visible()
+    w.expect(student.locator("#records-list")).to_contain_text("Sample leaking tap")
     warden = w.login("warden")
     w.goto(warden, "/complaints")
-    card = warden.locator("#records-list article").filter(has_text="Sample leaking tap")
+    row = warden.locator("#records-list tr").filter(has_text="Sample leaking tap")
+    w.expect(row).to_contain_text(ROLES["student"][5])
+    w.expect(row).to_contain_text(ROLES["student"][1])
     for action in ("Acknowledge", "Start work", "Resolve"):
-        card.get_by_role("button", name=action, exact=True).click()
+        row.get_by_role("button", name="View details").click()
+        warden.get_by_role("dialog").get_by_role("button", name=action, exact=True).click()
         w.expect(warden.locator("#records-feedback")).to_have_text("Complaint updated.")
     student.reload()
-    card_student = student.locator("#records-list article").filter(has_text="Sample leaking tap")
-    card_student.get_by_label("Reason").fill("The leak returned.")
-    card_student.get_by_role("button", name="Request reopening").click()
-    w.expect(student.locator("#records-feedback")).to_have_text("Reopening requested.")
-    warden.reload()
-    card.get_by_role("button", name="Approve reopening").click()
-    w.expect(card).to_contain_text("reopened")
-    with w.sessions() as session:
-        row = session.scalar(select(Complaint).where(Complaint.title == "Sample leaking tap"))
-        events = session.scalars(select(HostelActivity.reopen_action)
-                                 .where(HostelActivity.complaint_id == row.id).order_by(HostelActivity.id)).all()
-        require(events == ["requested", "approved"], "Reopening event history did not contain both actions.")
+    row_student = student.locator("#records-list tr").filter(has_text="Sample leaking tap")
+    w.expect(row_student).to_contain_text("Resolved")
+    row_student.get_by_role("button", name="View details").click()
+    w.expect(student.get_by_role("dialog")).to_contain_text("A tap is leaking")
+    w.expect(student.get_by_role("button", name="Request reopening")).to_have_count(0)
+    data = w.api(student, "/complaints")["data"][0]
+    retired = w.api(student, f"/complaints/{data['id']}/reopen-requests", "POST", {"reason": "New issue"})
+    require(retired["status"] == 410, "Reopening remained available through the old route.")
+    w.page = warden
 
 
 def visitors(w):
@@ -270,16 +270,19 @@ def visitors(w):
     page.locator("#visitor-contact").fill("9999900000")
     page.locator("#visitor-purpose").fill("Campus visit")
     page.get_by_role("button", name="Record entry").click()
-    card = page.locator("#records-list article").filter(has_text="Synthetic Visitor")
-    w.expect(card.get_by_role("button", name="Check out now")).to_be_visible()
+    card = page.locator("#records-list tr").filter(has_text="Synthetic Visitor")
+    w.expect(card).to_contain_text("Active")
+    card.get_by_role("button", name="View details").click()
+    w.expect(page.get_by_role("dialog").get_by_role("button", name="Check out now")).to_be_visible()
     query = w.api(page, "/visits?state=open")
     record = next(entry for entry in query["data"] if entry["visitor_name"] == "Synthetic Visitor")
-    card.get_by_role("button", name="Check out now").click()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("dialog").get_by_role("button", name="Check out now").click()
     w.expect(page.locator("#records-feedback")).to_have_text("Visitor checked out.")
     page.locator("#visit-state").select_option("closed")
     page.get_by_role("button", name="Find visits").click()
     w.expect(card).to_be_visible()
-    w.expect(card.get_by_role("button", name="Check out now")).to_have_count(0)
+    w.expect(card).to_contain_text("Completed")
     repeat = w.api(page, f"/visits/{record['id']}/checkout", "PUT", {})
     require(repeat["status"] == 409, "Duplicate visitor checkout was accepted.")
 
@@ -374,27 +377,26 @@ def attendance(w):
             w.expect(student.get_by_role("heading", name="Attendance Successful")).to_be_visible()
         else:
             w.expect(status).to_contain_text("outside the hostel geofence")
-    warden.locator("#generate-password").click()
-    w.expect(warden.locator("#password-output")).to_be_visible()
-    warden.locator("#fallback-password").fill(warden.locator("#password-output").inner_text())
-    warden.locator("#fallback-student").select_option(str(w.user_ids["second"]))
-    warden.locator("#mark-password").click()
-    w.expect(warden.locator("#attendance-feedback")).to_have_text("Supervised check-in recorded.")
-    item = warden.locator("#attendance-history article").filter(has_text="Supervised password")
-    item.get_by_label("Correction reason").fill("Synthetic review correction.")
-    item.get_by_role("button", name="Void attendance").click()
-    w.expect(item).to_contain_text("Synthetic review correction.")
+    warden.locator("#refresh-history").click()
+    w.expect(warden.locator("#attendance-history")).to_contain_text("QR and GPS")
+    w.expect(warden.get_by_role("button", name="Show session password")).to_have_count(0)
+    w.expect(warden.get_by_role("button", name="Void attendance")).to_have_count(0)
+    roster = warden.locator("#attendance-roster")
+    warden.locator("#roster-search").fill(ROLES["second"][1])
+    warden.locator("#roster-status").select_option("Pending")
+    w.expect(roster).to_contain_text(ROLES["second"][1])
+    w.expect(roster).not_to_contain_text(ROLES["student"][1])
+    warden.locator("#roster-status").select_option("")
     with w.sessions() as session:
         rows = session.scalars(select(HostelActivity).where(HostelActivity.session_id == int(sid))).all()
-        require(sorted(row.method for row in rows) == ["password", "qr_gps"],
-                "The attendance records did not preserve both originals.")
-        corrected = session.scalar(select(HostelActivity).where(
-            HostelActivity.correction_reason == "Synthetic review correction."))
-        require(corrected is not None and corrected.attendance_id in {row.id for row in rows},
-                "The correction was not appended against an original record.")
+        require(len(rows) == 1 and rows[0].method == "qr_gps", "The QR session should have exactly one record.")
+        cid = rows[0].id
+    correction = w.api(warden, f"/attendance/records/{cid}/corrections", "POST", {"effect": "void", "reason": "Retired"})
+    require(correction["status"] == 410, "A Warden could still modify recorded attendance.")
     warden.once("dialog", lambda dialog: dialog.accept())
     warden.locator("#close-session").click()
     w.expect(warden.locator("#attendance-feedback")).to_have_text("Attendance session closed.")
+    w.expect(roster).to_contain_text("Absent")
     w.page = warden
 
 
@@ -446,11 +448,13 @@ def notices(w):
     warden.locator("#notice-language").select_option("en")
     warden.locator("#notice-body").fill("First draft.")
     warden.get_by_role("button", name="Save draft", exact=True).click()
-    card = warden.locator("#notice-list article").filter(has_text="Sample hostel update")
+    card = warden.locator("#notice-list tr").filter(has_text="Sample hostel update")
     card.get_by_role("button", name="Edit draft").click()
     warden.locator("#notice-body").fill("Edited maintenance update.")
     warden.get_by_role("button", name="Save draft", exact=True).click()
-    w.expect(card).to_contain_text("Edited maintenance update.")
+    card.get_by_role("button", name="View notice").click()
+    w.expect(warden.get_by_role("dialog")).to_contain_text("Edited maintenance update.")
+    warden.get_by_role("button", name="Close preview").click()
     student = w.login("student")
     w.goto(student, "/notices")
     w.expect(student.locator("#notice-list")).to_contain_text("No notices")
@@ -458,12 +462,50 @@ def notices(w):
     card.get_by_role("button", name="Approve and publish").click()
     w.expect(card).to_contain_text("Published")
     student.locator("#notice-refresh").click()
-    w.expect(student.locator("#notice-list")).to_contain_text("Edited maintenance update.")
+    student.get_by_role("button", name="View notice").click()
+    w.expect(student.get_by_role("dialog")).to_contain_text("Edited maintenance update.")
+    student.get_by_role("button", name="Close preview").click()
     warden.once("dialog", lambda dialog: dialog.accept())
     card.get_by_role("button", name="Withdraw notice").click()
     w.expect(card).to_contain_text("Withdrawn")
     student.locator("#notice-refresh").click()
     w.expect(student.locator("#notice-list")).to_contain_text("No notices")
+
+
+def notice_assistant(w):
+    page = w.login("warden")
+    w.goto(page, "/notices")
+    instruction = "Clear pending fees before exam else you will not be allowed to write exam."
+    calls = []
+
+    def mock_provider(route):
+        calls.append(route.request.post_data_json)
+        version = len(calls)
+        route.fulfill(json={"data": {
+            "title": "Fee clearance before examinations" if version == 1 else "Examination fee clearance",
+            "body": "Students with unpaid fees will not be allowed to sit the exam.",
+            "language": "en", "draft_token": "synthetic-test-proof",
+        }})
+
+    page.route("**/api/v1/ai/notice-assistance?*", mock_provider)
+    page.locator("#notice-title").fill("Manual title")
+    page.locator("#notice-body").fill("Manual content.")
+    page.locator("#notice-instruction").fill(instruction)
+    page.get_by_role("button", name="Generate Notice").click()
+    w.expect(page.locator("#notice-ai-preview")).to_contain_text("will not be allowed to sit the exam")
+    w.expect(page.locator("#notice-title")).to_have_value("Manual title")
+    page.get_by_role("button", name="Use Notice").click()
+    w.expect(page.locator("#notice-title")).to_have_value("Manual title")
+    page.get_by_role("button", name="Regenerate").click()
+    w.expect(page.locator("#notice-ai-title")).to_have_text("Examination fee clearance")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Use Notice").click()
+    w.expect(page.locator("#notice-title")).to_have_value("Examination fee clearance")
+    w.expect(page.locator("#notice-body")).to_have_value("Students with unpaid fees will not be allowed to sit the exam.")
+    require(calls == [{"instruction": instruction}, {"instruction": instruction}],
+            "The assistant should send only the natural-language instruction on each request.")
+    require(not w.api(page, "/notices")["data"], "Using an AI draft must not publish or save it.")
+
 
 
 def security(w):
@@ -524,7 +566,7 @@ def admin_creates_staff(w):
     register_account(w, page, "principal", "UI-PRINCIPAL", "principal@example.test")
     page.locator("#account-search").fill("PRINCIPAL@EXAMPLE.TEST")
     page.get_by_role("button", name="Search", exact=True).click()
-    w.expect(page.locator("#account-list li")).to_have_count(1)
+    w.expect(page.locator("#account-list tr")).to_have_count(1)
     w.expect(page.locator("#account-list")).to_contain_text("UI-PRINCIPAL")
 
 
@@ -650,7 +692,7 @@ def responsive_shell(w):
             viewport: document.documentElement.clientWidth,
             clipped: [...document.querySelectorAll('main button, main input, main select')].some(node => {
                 const box = node.getBoundingClientRect();
-                return box.width && getComputedStyle(node).visibility !== 'hidden'
+                return box.width && !node.closest('.table-scroll') && getComputedStyle(node).visibility !== 'hidden'
                     && (box.left < -1 || box.right > document.documentElement.clientWidth + 1);
             }),
         })""")
@@ -679,7 +721,7 @@ def responsive_shell(w):
 CASES = {
     "authentication": authentication, "rooms": rooms, "room-name-search": rooms_name_search,
     "complaints": complaints, "visitors": visitors, "attendance": attendance,
-    "fees": fees, "notices": notices, "security": security, "dashboards": dashboards,
+    "fees": fees, "notices": notices, "notice-assistant": notice_assistant, "security": security, "dashboards": dashboards,
     "admin-creates-staff": admin_creates_staff, "warden-registers-student": warden_registers_student,
     "registered-student-login": registered_student_login, "admin-reset-and-status": admin_resets_password_and_status,
     "cross-device-payment": cross_device_payment, "responsive-shell": responsive_shell,

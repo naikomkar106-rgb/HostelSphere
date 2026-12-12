@@ -10,8 +10,9 @@
 <script src="{{ url_for('static', path='js/hostel_records.js') }}" defer></script>
 </head>
 <body>
-  <header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code }}</span>{% include "section_menu.html" %}</header>
-  <main class="records-workspace" data-module="complaints" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+  <div class="dashboard-layout">
+{% include "portal_header.html" %}
+  <main id="portal-content" class="portal-content records-workspace" data-module="complaints" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
   {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code | scope_label }} · <a href="/home">Change hostel</a></p>{% endif %}
     <h1>Complaints</h1>
     {% set categories = [('electrical', 'Electrical'), ('plumbing', 'Plumbing'), ('cleanliness', 'Cleanliness'),
@@ -24,15 +25,6 @@
         <input id="complaint-title" name="title" maxlength="200" required>
         <label for="complaint-description">Description</label>
         <textarea id="complaint-description" name="description" maxlength="4000" rows="4" required></textarea>
-        <div class="records-controls">
-          <button type="button" id="complaint-ai" data-enable disabled>AI Assist</button>
-          <button type="button" id="complaint-manual" hidden>Restore manual draft</button>
-        </div>
-        <p id="complaint-ai-feedback" class="feedback" role="status" aria-live="polite"></p>
-        <details id="complaint-original" hidden><summary>Original description</summary><p id="complaint-original-text"></p></details>
-        <label id="complaint-ai-review" hidden>
-          <input type="checkbox" id="complaint-ai-approval"> I reviewed the AI suggestions and approve the final complaint.
-        </label>
         <div class="records-controls">
           <div><label for="entry-category">Category</label><select id="entry-category" name="category" required>
             <option value="">Choose category</option>
@@ -64,10 +56,15 @@
         <button type="submit" data-enable disabled>Apply filters</button>
       </form>
       <p id="records-feedback" role="status" aria-live="polite"></p>
-      <div id="records-list"></div>
+      <div class="table-scroll" tabindex="0" aria-label="Complaint results">
+        <table><thead><tr><th scope="col">Complaint</th>{% if identity.role == 'warden' %}<th scope="col">Student</th><th scope="col">USN</th>{% endif %}<th scope="col">Category</th><th scope="col">Priority</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead>
+        <tbody id="records-list"></tbody></table>
+      </div>
+      <dialog id="record-dialog" aria-labelledby="record-heading"><h2 id="record-heading"></h2><div id="record-details"></div><p id="record-error" role="status"></p><form method="dialog"><button class="secondary">Close</button></form></dialog>
       <button type="button" id="next-page" hidden>Load more</button>
     </section>
     <noscript>Enable JavaScript to load and manage complaints.</noscript>
   </main>
+</div>
 </body>
 </html>

@@ -15,7 +15,7 @@ from app.core.database import build_engine, build_session_factory
 from app.models import FeeLedger, UserAccount
 from app.repositories.scope_transition import apply_scope_map, inventory, tables
 from app.services.academic_year import AcademicYearService
-from app.services.ai_privacy import NOTICE_TOPICS, safe_concepts
+from app.services.ai_privacy import notice_instruction
 from app.services.attendance import AttendanceService
 from app.services.authentication import Identity
 from app.services.hostel_operations import OperationProblem
@@ -173,9 +173,9 @@ def test_scheduled_attendance_boundaries_and_daily_status(scenario):
                                   "Hostel rules", "Holiday announcements", "Mess announcements", "Safety announcements",
                                   "General meetings", "Cleanliness instructions", "Hostel maintenance",
                                   "Electricity interruptions"])
-def test_notice_vocabulary_is_projected(title):
-    concepts = safe_concepts(title + " for private person account details", NOTICE_TOPICS)
-    assert concepts and "private" not in " ".join(concepts)
+def test_notice_accepts_public_operational_instructions(title):
+    source, language = notice_instruction(title + " for all residents.")
+    assert source == title + " for all residents." and language == "en"
 
 
 def test_notice_audience_and_manual_approval(scenario):

@@ -28,23 +28,13 @@ Traditional hostel management relies on manual registers, fragmented records and
 
 ## 4. AI Features
 
-### AI Complaint Assistant
+### AI notice writing assistant
 
-- Generate complaint titles from student descriptions.
-- Classify complaints as Electrical, Plumbing, Cleanliness, Internet, Furniture, Safety or Other.
-- Suggest Low, Medium or High priority.
-- Improve complaint descriptions without inventing facts.
-- Suggest possible solutions for warden review.
-- Allow manual editing. Students approve AI-assisted complaints before submission, and wardens manage complaint resolution.
-
-### AI Notice Generator
-
-- Generate professional notices from short warden instructions.
-- Support English, Hindi, Marathi and Kannada.
-- Allow wardens to generate, edit, publish and withdraw notices for their assigned hostel. Human approval is required before publication.
-- Display published notices on relevant student dashboards.
-
-Both features use one Groq Cloud service. Manual workflows must remain functional when the API is unavailable. Send only locally projected, fixed operational concepts to Groq. Never transmit confidential student details, credentials or precise GPS information.
+- Accept one public, natural-language instruction and return an editable title and body.
+- Use Groq with local privacy screening, structured output, manual fallback and no automatic publication.
+- Support English, Hindi, Marathi and Kannada using explicit language instructions or script inference.
+- Preserve the meaning, supplied facts and consequences. The warden previews, edits and explicitly approves before publication.
+- Complaint submission and resolution are manual. Existing AI suggestions and reopening records remain historical.
 
 ## 5. Business Rules
 
@@ -54,7 +44,7 @@ Both features use one Groq Cloud service. Manual workflows must remain functiona
 - Prevent duplicate fee assessments and overpayments.
 - Payments are simulated, not real bank transactions.
 - Prohibit room allocation beyond capacity.
-- Prevent duplicate attendance for the same session and log manual corrections.
+- Prevent duplicate attendance for the same session. New marks require student QR and location verification. Attendance history is read-only and retains historical correction events.
 - Enforce student ownership, assigned-hostel access for wardens, read-only campus-wide access for the Principal, and read-only department-level access for HODs.
 - AI-generated content requires human approval.
 
@@ -247,3 +237,9 @@ These implementation details await review.
 | D09 | Recipient targeting within an assigned hostel, approval recording, how published edits are handled, and whether a notice can have multiple language versions. |
 | D10 | Redaction rules and verification, the permitted fields and retention for local logs and records, and access to student, visitor and GPS data. |
 | D11 | Which official logos are authorized and who grants authorization. |
+
+## 16. Professional portal and simplified workflows
+
+These developer-approved requirements supersede the corresponding earlier workflow decisions in sections 10–14. Portal pages share institutional navigation, active scope, account controls, compact tables and responsive forms. Styling is inspired by the institutional palette. HostelSphere is an academic project.
+
+Wardens schedule and close attendance, display the common QR and view authorized history. No role can void, reinstate or manually record attendance. Historical records stay intact. Complaints follow a manual lifecycle with a final resolved state. Historical reopened complaints may finish the existing workflow. The visitor registry uses the existing name, contact, student, purpose, and recorded entry/exit fields with no language input. Payment and fee policies remain governed by the existing approved design.

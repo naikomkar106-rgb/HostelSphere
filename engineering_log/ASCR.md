@@ -74,3 +74,8 @@ Documentation is ready for human review. Implementation has not started. No appl
 - The configuration was supplied by the human as verified. The CLI version and active model settings were not independently queried for this record.
 - The requirements approval and available prompt text are recorded in [PROMPT_RECORDS.md](PROMPT_RECORDS.md). The human's reasons for modifying recommendations are not recorded.
 - Exact session start and end times, the time and original approval message for the reasoning-effort change, and any earlier off-chat prompt text are not recorded in the available evidence.
+
+
+## Professional portal redesign session
+
+OpenAI Codex worked in an isolated clean checkout outside OneDrive at baseline `bdba648`. Existing local Python and headless Chromium were reused. Verification uses disposable SQLite and synthetic accounts. The application release, production database, operator settings and hosted credentials were outside execution scope. Environment version details unavailable in this record are not inferred.

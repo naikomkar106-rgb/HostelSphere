@@ -20,21 +20,30 @@
         summary.textContent = (data.department ? HostelUI.scope(data.department) + " · " : "") +
             data.total + " eligible · " + data.present + " present · " + data.absent + " absent · " +
             data.pending + " pending · " + data.unrecorded + " unrecorded · " + data.percentage + "% attendance";
-        for (const [label, rows] of Object.entries({
-            "Present students": data.students.filter(row => row.status === "present"),
-            "Absent students": data.students.filter(row => row.status === "absent"),
-            "Pending or unrecorded": data.students.filter(row => ["pending","unrecorded"].includes(row.status)),
-        })) {
-            if (!rows.length) continue;
-            const heading = document.createElement("h3"); heading.textContent = label;
-            const list = document.createElement("ul");
-            for (const student of rows) {
-                const item = document.createElement("li");
-                item.textContent = [student.full_name || "Student", student.usn,
-                    student.recorded_at && HostelUI.time(student.recorded_at)].filter(Boolean).join(" · ");
-                list.append(item);
+        if (data.students.length) {
+            const wrapper = document.createElement("div");
+            wrapper.className = "table-scroll";
+            wrapper.tabIndex = 0;
+            wrapper.setAttribute("aria-label", "Daily student attendance");
+            const table = document.createElement("table");
+            const header = table.createTHead().insertRow();
+            for (const label of ["Student", "USN", "Time", "Status"]) {
+                const cell = document.createElement("th");
+                cell.scope = "col";
+                cell.textContent = label;
+                header.append(cell);
             }
-            groups.append(heading, list);
+            const body = table.createTBody();
+            for (const student of data.students) {
+                const row = body.insertRow();
+                for (const value of [student.full_name || "—", student.usn, student.recorded_at ? HostelUI.time(student.recorded_at) : "—"]) {
+                    row.insertCell().textContent = value;
+                }
+                row.cells[1].className = "record-identifier";
+                row.insertCell().append(HostelUI.status(HostelUI.label(student.status), student.status));
+            }
+            wrapper.append(table);
+            groups.append(wrapper);
         }
         for (const [hostel, counts] of Object.entries(data.hostels || {})) {
             const item = document.createElement("p");

@@ -7,35 +7,15 @@
   <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
   {% include "institution_assets.html" %}
-<script src="{{ url_for('static', path='js/auth.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/dashboard.js') }}" defer></script>
 </head>
 <body>
-  <a class="dashboard-skip" href="#dashboard">Skip to dashboard</a>
-  <div class="dashboard-layout">
-    <aside class="dashboard-sidebar">
-      <header class="dashboard-brand"><a href="/home">HostelSphere</a><small>KLE Technological University</small></header>
-      <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="role-navigation">Menu</button>
-      <nav id="role-navigation" class="dashboard-nav" aria-label="HostelSphere">
-        <a href="/home" aria-current="page">Dashboard</a>
-        {% if identity.role == 'admin' %}<a href="/admin/users">User Management</a>{% endif %}
-        {% if identity.role == 'warden' %}<a href="/warden/students/new">Add Student</a><a href="{{ url_for('warden_rooms') }}">Manage hostel rooms</a>{% endif %}
-        {% if identity.role in ('student', 'warden') %}<a href="{{ url_for('complaints_page') }}">Complaints</a>{% endif %}
-        {% if identity.role != 'admin' %}<a href="{{ url_for('attendance_page') }}">Attendance</a>{% endif %}
-        {% if identity.role == 'warden' %}<a href="{{ url_for('visitors_page') }}">Visitors</a>{% endif %}
-        {% if identity.role in ('student', 'warden') %}<a href="{{ url_for('fee_page') }}">Hostel fees</a>{% endif %}
-        {% if identity.role != 'admin' %}<a href="{{ url_for('notice_page') }}">Notices</a>{% endif %}
-        <a href="/account/password">Change My Password</a>
-      </nav>
-      <form id="logout-form" method="post" action="/api/v1/auth/logout" data-csrf="{{ csrf_token }}">
-        <button type="submit" disabled>Sign out</button>
-        <p class="feedback" id="auth-feedback" role="status"></p>
-      </form>
-    </aside>
-    <main id="dashboard" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
+<div class="dashboard-layout">
+{% include "portal_header.html" %}
+    <main class="portal-content" id="dashboard" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
       <header class="dashboard-header">
         <div>
-          <h1>{{ identity.role | upper if identity.role == 'hod' else identity.role | capitalize }} home</h1>
+          <h1>{{ identity.role | upper if identity.role == 'hod' else identity.role | capitalize }} dashboard</h1>
           {% if identity.full_name %}<p data-dashboard-private>{{ identity.full_name }}</p>{% endif %}
           {% if identity.hostel_code %}<p>Hostel: {{ identity.hostel_code | scope_label }}</p>{% endif %}
           {% if identity.department_code %}<p>Department: {{ identity.department_code | scope_label }}</p>{% endif %}
@@ -43,8 +23,8 @@
           {% if identity.role == 'hod' %}<p>Department read-only access</p>{% endif %}
         </div>
         <form id="dashboard-filter" class="dashboard-filter" method="get" action="/home">
-          <label for="dashboard-year">Academic year start</label>
-          <input id="dashboard-year" type="number" min="1" max="9999" placeholder="Current year">
+          <div><label for="dashboard-year">Academic year start</label>
+          <input id="dashboard-year" type="number" min="1" max="9999" placeholder="Current year"></div>
           <button type="submit" disabled>Refresh dashboard</button>
         </form>
       </header>
@@ -79,9 +59,6 @@
           <button formaction="/notices">Notices</button>
         </form>
       </section>
-      {% endif %}
-      {% if identity.role in ('admin', 'warden', 'principal', 'hod') %}
-      <p>Contact the administrator for account corrections. Wardens should verify subsequent requests outside HostelSphere.</p>
       {% endif %}
       <section class="dashboard-panel">
         <h2>Academic year</h2><p id="active-years" role="status">Loading active year…</p>

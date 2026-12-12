@@ -434,7 +434,7 @@ def test_warden_room_page_displays_all_positions_without_creating_rows(room_fixt
         assert (await client.get("/warden/rooms")).status_code == 403
         await sign_in(client, "warden")
         home = await client.get("/home/warden")
-        assert 'href="http://testserver/warden/rooms"' in home.text
+        assert 'href="/warden/rooms"' in home.text
         page = await client.get("/warden/rooms")
         assert page.status_code == 200
         assert findall(r'aria-controls="floor-([GFST])"', page.text) == list("GFST")

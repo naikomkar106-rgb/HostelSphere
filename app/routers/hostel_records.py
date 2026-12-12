@@ -6,7 +6,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from pydantic import AwareDatetime, BaseModel, ConfigDict, StrictBool, StringConstraints, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints, field_validator, model_validator
 
 from app.routers.auth import PAGE_HEADERS, PRIVATE, templates
 from app.routers.auth_dependencies import AuthProblem, AuthSession, authenticate_request, require_roles, scoped_session
@@ -22,7 +22,6 @@ ComplaintReader = Annotated[AuthSession, Depends(require_roles("student", "warde
 Category = Literal["electrical", "plumbing", "cleanliness", "internet", "furniture", "safety", "other"]
 Priority = Literal["low", "medium", "high"]
 Status = Literal["submitted", "acknowledged", "in_progress", "resolved", "reopened"]
-Decision = Literal["approved", "rejected"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]+$")]
 Details = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000, pattern=r"^[^\x00]+$")]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00]+$")]
@@ -40,30 +39,11 @@ class ComplaintDraft(Payload):
     description: Details
     category: Category
     priority: Priority
-    draft_token: Proof | None = None
-    approve_ai: StrictBool = False
 
 
 class ComplaintStatus(Payload):
     expected_status: Status
-    status: Status | None = None
-    reopen_decision: Decision | None = None
-
-    @model_validator(mode="after")
-    def single_action(self):
-        if (self.status is None) == (self.reopen_decision is None):
-            raise ValueError("Choose one status action.")
-        return self
-
-
-class Reopening(Payload):
-    reason: Details
-
-
-class SolutionReview(Payload):
-    draft_token: Proof
-    suggested_solution: Details
-    approve: StrictBool
+    status: Status
 
 
 class VisitEntry(Payload):
@@ -122,17 +102,14 @@ def change_status(complaint_id: ResourceId, payload: ComplaintStatus, request: R
     return response({"data": item})
 
 
-@api.post("/complaints/{complaint_id}/reopen-requests", status_code=201, dependencies=[Depends(require_json)])
-def request_reopening(complaint_id: ResourceId, payload: Reopening, request: Request, session: Student):
-    return response({"data": request.app.state.complaints.request_reopen(
-        session.identity, complaint_id, payload.reason,
-    )}, 201)
+@api.post("/complaints/{complaint_id}/reopen-requests", deprecated=True)
+def retired_reopening(complaint_id: ResourceId, session: ComplaintReader):
+    raise OperationProblem(410, "COMPLAINT_REOPENING_RETIRED", "Submit a new complaint for a new issue.")
 
 
-@api.put("/complaints/{complaint_id}/solution-review", dependencies=[Depends(require_json)])
-def review_solution(complaint_id: ResourceId, payload: SolutionReview, request: Request, session: Warden):
-    item = request.app.state.complaints.review_solution(session.identity, complaint_id, **payload.model_dump())
-    return response({"data": item})
+@api.put("/complaints/{complaint_id}/solution-review", deprecated=True)
+def retired_solution_review(complaint_id: ResourceId, session: ComplaintReader):
+    raise OperationProblem(410, "COMPLAINT_AI_RETIRED", "Complaints are handled manually.")
 
 
 @api.get("/visits")

@@ -778,3 +778,8 @@ Final verification reported 186 pytest passes in 52.35 seconds and 10 Playwright
 ## Final QA defect correction inspection
 
 Confirmed that opening account edits performs the existing authorized read and checks the selected account before showing values. Dialog close paths perform no write. Save refreshes the selected persisted response. The scoped navigation grid keeps the shared flex controls unchanged. Receipt shaping receives text via stdin and uses a fixed local script, bounded execution and bundled licensed fonts. The child is not given application environment secrets. Receipt authorization, transaction data and ledger separation were preserved and exercised. Production build now checks the font runtime without connecting to a database. Node is a runtime dependency, and unsupported glyphs cause a safe receipt error instead of substituted text. No new schema or access rules. Agent inspection and local evidence only.
+
+
+## Deployed portal redesign inspection
+
+Agent inspection matched GitHub main to `bdba648` and verified a clean independent checkout outside OneDrive. Shared form rules and duplicate shell styles caused inconsistent layouts. The new navigation applies at the template layer. Checked that retired HTTP paths still require authorization and CSRF and cannot reach writes, attendance uses the existing QR/GPS verification, and complaint student details are projected only within the recorded hostel. The existing visitor contract already had no language field. No production database access or migration was performed. Human acceptance is pending.

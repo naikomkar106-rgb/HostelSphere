@@ -34,9 +34,3 @@ class DraftReceipts:
             return claims
         except (jwt.InvalidTokenError, ValueError, TypeError):
             raise OperationProblem(422, "DRAFT_INVALID", "AI draft proof is invalid or expired. Regenerate or continue manually.") from None
-
-    def complaint_snapshot(self, item):
-        return self.fingerprint([getattr(item, field) for field in (
-            "id", "hostel_code", "title", "description", "category", "priority", "status",
-            "reopen_requested", "reopen_decision",
-        )] + [item.reopen_requested_at.isoformat() if item.reopen_requested_at else None])

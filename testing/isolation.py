@@ -38,7 +38,8 @@ ROLES = {
 
 
 def retained_digest():
-    return hashlib.sha256((ROOT / "hostelsphere.db").read_bytes()).digest()
+    database = ROOT / "hostelsphere.db"
+    return hashlib.sha256(database.read_bytes()).digest() if database.exists() else None
 
 
 def write_report(name, document):

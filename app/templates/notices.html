@@ -10,50 +10,50 @@
 <script src="{{ url_for('static', path='js/notices.js') }}" defer></script>
 </head>
 <body>
-<header class="masthead"><a href="/home">HostelSphere</a><span>{{ (identity.hostel_code or identity.department_code) | scope_label or "Campus" }}</span>{% include "section_menu.html" %}</header>
-<main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+<div class="dashboard-layout">
+{% include "portal_header.html" %}
+<main id="portal-content" class="portal-content records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
   {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code | scope_label }} · <a href="/home">Change hostel</a></p>{% endif %}
   <h1>Notices</h1>
   <p id="notice-feedback" role="status" aria-live="polite"></p>
   {% if identity.role == "warden" %}
-  <section class="records-panel">
-    <h2 id="notice-editor-heading">Create draft</h2>
-    <details id="notice-ai-panel">
-      <summary>AI Generate Notice</summary>
-      <label for="notice-ai-topic">Notice topic</label>
-      <input id="notice-ai-topic" maxlength="200" list="notice-topics" placeholder="For example, planned maintenance">
-      <datalist id="notice-topics"><option>Hostel maintenance</option><option>Water supply interruptions</option><option>Electricity interruptions</option><option>Room inspections</option><option>Fee reminders</option><option>Attendance instructions</option><option>Hostel rules</option><option>Holiday announcements</option><option>Mess announcements</option><option>General meetings</option><option>Cleanliness instructions</option><option>Safety announcements</option></datalist>
-      <label for="notice-ai-detail">Important information</label>
-      <textarea id="notice-ai-detail" rows="3" maxlength="4000"></textarea>
-      <label for="notice-ai-tone">Tone</label>
-      <select id="notice-ai-tone">
-        <option value="professional">Professional</option><option value="formal">Formal</option>
-        <option value="friendly">Friendly</option><option value="concise">Concise</option>
-      </select>
-      <p>Choose the language below. Add exact dates, times and other details to the draft after generation.</p>
-      <button type="button" id="notice-ai-generate" disabled>Generate AI draft</button>
-      <button type="button" id="notice-ai-manual" hidden>Restore manual draft</button>
-      <p id="notice-ai-feedback" class="feedback" role="status" aria-live="polite"></p>
-    </details>
-    <form id="notice-editor" method="post">
-      <label for="notice-title">Title</label>
-      <input id="notice-title" maxlength="200" required>
-      <label for="notice-audience">Audience</label>
-      <select id="notice-audience"><option value="">All students in this hostel</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
-      <label for="notice-language">Language</label>
-      <select id="notice-language">
-        <option value="en">English</option><option value="hi">Hindi</option>
-        <option value="mr">Marathi</option><option value="kn">Kannada</option>
-      </select>
-      <label for="notice-body">Content</label>
-      <textarea id="notice-body" rows="6" maxlength="12000" required></textarea>
-      <button type="button" id="preview-notice">Preview</button>
-      <button type="submit" id="save-notice" disabled>Save draft</button>
-      <button type="button" id="cancel-edit" hidden>Cancel edit</button>
-    </form>
-  </section>
-    <dialog id="notice-preview"><h2 id="notice-preview-title"></h2><p id="notice-preview-audience"></p><p id="notice-preview-body"></p><form method="dialog"><button>Back to editor</button></form></dialog>
+  <div class="notice-layout">
+    <section id="notice-ai-panel" class="records-panel">
+      <h2>AI writing assistant</h2>
+      <form id="notice-ai-form">
+        <label for="notice-instruction">Notice instruction</label>
+        <textarea id="notice-instruction" rows="5" maxlength="4000" required placeholder="Describe the announcement. Include the language if needed."></textarea>
+        <div class="form-actions"><button type="submit" id="notice-ai-generate">Generate Notice</button>
+        <button type="button" class="secondary" id="notice-ai-regenerate" hidden>Regenerate</button></div>
+      </form>
+      <p id="notice-ai-feedback" role="status"></p>
+      <div id="notice-ai-preview" class="notice-preview" hidden>
+        <h3 id="notice-ai-title"></h3><p id="notice-ai-body" class="notice-text"></p>
+        <button type="button" id="notice-ai-use">Use Notice</button>
+      </div>
+    </section>
+    <section class="records-panel">
+      <h2 id="notice-editor-heading">Create notice</h2>
+      <form id="notice-editor" method="post">
+        <label for="notice-title">Title</label><input id="notice-title" maxlength="200" required>
+        <div class="records-controls">
+          <div><label for="notice-audience">Audience</label>
+            <select id="notice-audience"><option value="">All students in this hostel</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select></div>
+          <div><label for="notice-language">Language</label>
+            <select id="notice-language"><option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option><option value="kn">Kannada</option></select></div>
+        </div>
+        <label for="notice-body">Content</label><textarea id="notice-body" rows="6" maxlength="12000" required></textarea>
+        <div class="form-actions">
+          <button type="button" class="secondary" id="preview-notice">Preview</button>
+          <button type="submit" class="secondary" id="save-notice" disabled>Save draft</button>
+          <button type="submit" id="publish-notice" disabled>Publish Notice</button>
+          <button type="button" class="secondary" id="cancel-edit" hidden>Cancel edit</button>
+        </div>
+      </form>
+    </section>
+  </div>
   {% endif %}
+  <dialog id="notice-preview"><h2 id="notice-preview-title"></h2><p id="notice-preview-audience"></p><p id="notice-preview-body" class="notice-text"></p><form method="dialog"><button class="secondary">Close preview</button></form></dialog>
   <section class="records-panel">
     <h2>{{ "Notice history" if identity.role == "warden" else "Published notices" }}</h2>
     <div class="records-controls">
@@ -65,10 +65,13 @@
       {% endif %}
       <button type="button" id="notice-refresh">Refresh</button>
     </div>
-    <div id="notice-list"></div>
+    <div class="table-scroll" tabindex="0" aria-label="Notice results">
+      <table><thead><tr><th scope="col">Title</th><th scope="col">Language</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col">Actions</th></tr></thead><tbody id="notice-list"></tbody></table>
+    </div>
     <button type="button" id="notice-more" hidden>Load more</button>
   </section>
   <noscript>Enable JavaScript to load notices.</noscript>
 </main>
+</div>
 </body>
 </html>

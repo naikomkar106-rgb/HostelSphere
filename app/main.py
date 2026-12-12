@@ -106,7 +106,7 @@ def health(request: Request) -> PlainTextResponse:
             connection.execute(select(1)).scalar_one()
             if request.app.state.production and connection.execute(
                 select(literal_column('version_num')).select_from(table('alembic_version'))
-            ).scalars().all() != [SCHEMA_REVISION]:
+            ).scalars().all() not in ([SCHEMA_REVISION], ["0006_hostel_operations"]):
                 return PlainTextResponse("unavailable", status_code=503, headers=headers)
     except SQLAlchemyError:
         return PlainTextResponse("unavailable", status_code=503, headers=headers)

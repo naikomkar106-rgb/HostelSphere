@@ -3098,3 +3098,8 @@ Developer-authorized scope is the three confirmed QA defects. The prompt directe
 ## Deployed portal redesign and workflow simplification
 
 The developer reported deployed commit `bdba648`, production revision 0006 and an earlier 249-test baseline. They authorized a consolidated redesign in a clean checkout outside OneDrive, including strictly read-only attendance history, retirement of supervised attendance marks, manual complaints with no reopening, and one-field notice AI with review. They requested preserved historical data, payment behavior and Render automatic deployment. They did not authorize production writes, commits, pushes or deployment.
+
+
+## Targeted notice generation correction
+
+The developer reported the deployed redesign at `0ac0738` and supplied this exact public instruction: “internet will not available for tommorow on 13 dec and from 6am to 6 pm. it will availble after than sorry for inconvience”. The approved task was to reproduce the rejection, preserve dates, times, amounts and meaning, add sanitized diagnostics, verify the notice workflow in isolation, and attempt bounded live Groq verification using private configuration. Existing publication approval, privacy safeguards, other workflows and production data were to be preserved. No commit, push or deployment was authorized.

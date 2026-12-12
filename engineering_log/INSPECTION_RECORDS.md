@@ -783,3 +783,8 @@ Confirmed that opening account edits performs the existing authorized read and c
 ## Deployed portal redesign inspection
 
 Agent inspection matched GitHub main to `bdba648` and verified a clean independent checkout outside OneDrive. Shared form rules and duplicate shell styles caused inconsistent layouts. The new navigation applies at the template layer. Checked that retired HTTP paths still require authorization and CSRF and cannot reach writes, attendance uses the existing QR/GPS verification, and complaint student details are projected only within the recorded hostel. The existing visitor contract already had no language field. No production database access or migration was performed. Human acceptance is pending.
+
+
+## Notice AI validation correction inspection
+
+Agent inspection verified that the notice code still uses the scoped Warden dependency, existing CSRF checks, structured output and a signed draft receipt. Private input checks precede egress. Provider and validation logs contain categories and attempt numbers only. Unsafe or private output is rejected without resending the request. Authentication and quota failures are not retried. No Vue, Jinja or browser application control was changed. Calendar formats beyond the tested numeric forms and the full meaning of prose still require a warden review before publication.

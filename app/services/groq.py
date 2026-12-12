@@ -16,17 +16,19 @@ ALLOWED_TYPES = {"invalid_request_error", "authentication_error", "rate_limit_er
 
 
 class ProviderFailure(Exception):
-    def __init__(self, status: int, *, source="transport", code=None, kind=None, request_problem=None):
+    def __init__(self, status: int, *, source="transport", code=None, kind=None, request_problem=None, rejection=None):
         super().__init__(f"AI {source} failure ({status})")
         self.status = status
         self.source = source
         self.code = code
         self.kind = kind
         self.request_problem = request_problem
+        self.rejection = rejection
 
     def evidence(self):
         return {"source": self.source, "http_status": self.status if self.source == "provider" else None,
-                "provider_code": self.code, "provider_type": self.kind, "request_problem": self.request_problem}
+                "provider_code": self.code, "provider_type": self.kind, "request_problem": self.request_problem,
+                "rejection": self.rejection}
 
 
 def provider_http_failure(status, data):
@@ -55,7 +57,7 @@ async def request_json(api_key, path, payload=None):
                 async for chunk in response.aiter_bytes():
                     if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
                         if response.is_success:
-                            raise ProviderFailure(502, source="response")
+                            raise ProviderFailure(502, source="response", rejection="provider_response_size")
                         raise ProviderFailure(response.status_code, source="provider")
                     body.extend(chunk)
                 try:
@@ -65,7 +67,7 @@ async def request_json(api_key, path, payload=None):
                 if not response.is_success:
                     raise provider_http_failure(response.status_code, data)
                 if not isinstance(data, dict):
-                    raise ProviderFailure(502, source="response")
+                    raise ProviderFailure(502, source="response", rejection="provider_envelope")
                 return data
     except httpx.TimeoutException:
         raise ProviderFailure(504) from None
@@ -83,11 +85,14 @@ async def groq_generate(api_key, model, system, contents, schema):
     data = await request_json(api_key, "chat/completions", payload)
     choices = data.get("choices")
     if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
-        raise ProviderFailure(502, source="response")
+        raise ProviderFailure(502, source="response", rejection="provider_envelope")
     choice = choices[0]
     message = choice.get("message")
+    if choice.get("finish_reason") == "length":
+        raise ProviderFailure(502, source="response", rejection="provider_truncated")
+    if isinstance(message, dict) and (message.get("refusal") or message.get("tool_calls") or message.get("function_call")):
+        raise ProviderFailure(502, source="response", rejection="provider_refusal_or_tool")
     if (choice.get("finish_reason") != "stop" or not isinstance(message, dict)
-            or message.get("tool_calls") or message.get("function_call") or message.get("refusal")
             or not isinstance(message.get("content"), str)):
-        raise ProviderFailure(502, source="response")
+        raise ProviderFailure(502, source="response", rejection="provider_content")
     return message["content"]

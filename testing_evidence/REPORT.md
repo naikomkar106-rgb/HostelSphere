@@ -171,3 +171,8 @@ The correction retest used disposable SQLite and synthetic records. The retained
 ## Deployed baseline portal redesign
 
 A distinct isolated verification batch covered the professional portal at baseline `bdba648`. See [the implementation and verification report](../docs/PORTAL_REDESIGN.md). The full pytest invocation yielded 248 passes and one obsolete absolute-link expectation. The focused 34-test rerun passed with the updated same-origin navigation expectation. The affected browser run yielded 13 passes and its final focused check yielded 3 passes. Paired private visual evidence covers 25 pages at eight viewport sizes. The local Bandit, dependency and secret checks passed. These are local findings, with hosted verification pending.
+
+
+## Targeted notice generation correction
+
+Reproduced rejection of a valid English outage notice when its formatted clock times introduced digit substrings absent from the original instruction. The revised validator compares normalized dates, times, ranges and amounts. Final isolated verification passed 282 full pytest cases, 71 focused AI cases and both notice Chromium workflows. Bandit, dependency integrity and the secret scan passed. The live Groq outage request was blocked before any HTTP response. Full local evidence is Git-ignored under `testing_evidence/notice-bugfix/`. No hosted publication or migration was performed.

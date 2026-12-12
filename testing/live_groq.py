@@ -1,5 +1,6 @@
 """Verify the configured Groq model and authorized workflows on disposable data."""
 
+from argparse import ArgumentParser
 import asyncio
 import json
 from time import monotonic
@@ -23,8 +24,14 @@ READY_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["a
                 "properties": {"answer": {"type": "string", "enum": ["ready"]}}}
 
 
-def configuration():
-    return Settings(_env_file=ROOT / ".env", app_env="test",
+OUTAGE_INSTRUCTION = (
+    "internet will not available for tommorow on 13 dec and from 6am to 6 pm. "
+    "it will availble after than sorry for inconvience"
+)
+
+
+def configuration(env_file=None):
+    return Settings(_env_file=env_file or ROOT / ".env", app_env="test",
                     database_url="sqlite:///:memory:", enable_demo_seed=False)
 
 
@@ -154,12 +161,12 @@ async def workflows(password, model, results):
                 results[name] = {"state": "passed", "language": language}
 
 
-async def main():
+async def main(env_file=None):
     started = monotonic()
     results = {stage: {"state": "skipped"} for stage in STAGES}
     report = {"provider": "Groq Cloud", "checks": results, "maximum_provider_requests": 7}
     try:
-        settings = configuration()
+        settings = configuration(env_file)
         key = settings.groq_api_key.get_secret_value() if settings.groq_api_key else ""
         report["model"] = settings.groq_model
         report["key_configured"] = bool(key.strip())
@@ -187,5 +194,74 @@ async def main():
     return 0 if all(row["state"] == "passed" for row in results.values()) and "harness_error" not in report else 1
 
 
+async def verify_outage(env_file=None):
+    """Call the actual notice route with the reported synthetic text and live Groq."""
+    from app.main import create_app
+
+    started = monotonic()
+    report = {"state": "blocked", "provider": "Groq Cloud", "provider_requests": 0, "maximum_provider_requests": 2}
+    try:
+        settings = configuration(env_file)
+        report["model"] = settings.groq_model
+        if not settings.groq_api_key or not settings.groq_api_key.get_secret_value().strip():
+            report["code"] = "AI_KEY_UNAVAILABLE"
+            return 1
+
+        upstream = None
+
+        async def track(*args):
+            nonlocal upstream
+            # The normal application retries temporary failures. A live audit stops on loss of transport.
+            if upstream and upstream.source == "transport":
+                raise upstream
+            report["provider_requests"] += 1
+            try:
+                response = await groq_generate(*args)
+                upstream = None
+                return response
+            except ProviderFailure as error:
+                upstream = error
+                raise
+
+        with isolated_database(ORIGIN, key=settings.groq_api_key.get_secret_value(),
+                               model=settings.groq_model) as (password, _, _, revision):
+            report["temporary_db_revision"] = revision
+            app = create_app()
+            async with (app.router.lifespan_context(app),
+                        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client):
+                app.state.ai.generator.transport = track
+                headers = await login(client, password, "warden")
+                response = await client.post(API + "/ai/notice-assistance", headers=headers,
+                                             json={"instruction": OUTAGE_INSTRUCTION})
+                if response.status_code != 200:
+                    code = response.json().get("error", {}).get("code", "UNKNOWN")
+                    report["state"] = ("blocked" if code in {"AI_AUTH_FAILED", "AI_ACCESS_DENIED", "AI_TIMEOUT"}
+                                       or upstream and upstream.source == "transport" else "failed")
+                    report["code"] = code
+                    if upstream:
+                        report["provider_error"] = upstream.evidence()
+                    return 1
+                draft = response.json()["data"]
+                body = draft["body"].casefold()
+                if not (any(word in body for word in ("resum", "restor", "available again"))
+                        and any(word in body for word in ("apolog", "sorry", "regret"))):
+                    report.update(state="failed", code="OUTAGE_WORDING_INCOMPLETE")
+                    return 1
+                assert not (await client.get(API + "/notices")).json()["data"]
+                report.update(state="passed", notice={key: draft[key] for key in ("title", "body", "language")})
+                return 0
+    except Exception as error:
+        report["harness_error"] = type(error).__name__
+        return 1
+    finally:
+        report["duration_seconds"] = round(monotonic() - started, 2)
+        write_report("live-groq-outage.json", report)
+        print(json.dumps(report, indent=2))
+
+
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(main()))
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--notice-outage", action="store_true")
+    parser.add_argument("--env-file")
+    args = parser.parse_args()
+    raise SystemExit(asyncio.run(verify_outage(args.env_file) if args.notice_outage else main(args.env_file)))

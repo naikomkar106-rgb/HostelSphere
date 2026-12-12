@@ -121,3 +121,8 @@ Agent verification resolved the three scoped defects. The complete regression su
 ## Professional portal redesign review
 
 Agent verification covered the approved local redesign, the retired routes, scoped attendance, manual complaint workflows, mocked notice writing, visitor management, two-context sandbox payments and multilingual receipts. The single full pytest run produced 248 passes and one stale absolute-link assertion, corrected and passed in the focused 34-test rerun. The affected Chromium run passed all 13 cases, and the final focused browser subset passed all three. Visual evidence used paired synthetic screenshots. Local security checks found no Bandit findings, dependency conflicts or secret findings. No new schema revision is required. The operator has not yet approved publication from this checkout.
+
+
+## Targeted AI notice correction review
+
+The single full pytest run passed all 282 tests in 91.88 seconds. The final focused AI suite passed 71 and Chromium passed both isolated notice workflows in 10.88 seconds. Bandit reported zero findings, skipped tests or scanner errors across 78 files and 5,678 lines. Dependency integrity passed and the 194-file secret scan reported zero findings. The observed checkout began at clean `0ac0738`. No migration, frontend change or production write was made. The exact live Groq outage probe was blocked at network transport. Run it from an authorized PowerShell terminal with private configuration before approving rollout.

@@ -1,7 +1,5 @@
 """Prepare public notice instructions and issue transient draft approvals."""
 
-from unicodedata import name
-
 from starlette.concurrency import run_in_threadpool
 
 from app.services.ai_generation import NoticeDraft
@@ -14,12 +12,14 @@ NOTICE = (
     "Preserve every supplied operational fact, condition and consequence. State the supplied consequence "
     "clearly, including in notices about eligibility. Keep the meaning when changing the wording. "
     "Do not invent names, dates, times, amounts, deadlines, penalties, or other policies. "
-    "Do not mention personal details, contacts, credentials, links, markup or locations other than general hostel references. "
+    "Do not mention personal details, contacts, credentials, links or markup. Preserve any supplied public shared venue. "
+    "Keep dates, clock times and financial amounts as digits. Use AM or PM or a clear 24-hour time. "
+    "When you repeat the end time for restoration, keep it identical. Preserve announcements of restoration and apologies. "
+    "If a date has no year, leave the year out. Correct spelling and grammar naturally. "
     "Return a plain-text title and notice body, with the supplied language code."
 )
 STYLES = ("Short institutional announcement", "Direct announcement with a short action paragraph",
           "Formal announcement with a separate consequence sentence where applicable")
-SCRIPTS = {"en": "LATIN", "hi": "DEVANAGARI", "mr": "DEVANAGARI", "kn": "KANNADA"}
 
 
 class AiAssistance:
@@ -34,11 +34,5 @@ class AiAssistance:
             raise OperationProblem(422, "REDACTION_REQUIRED", "Remove account details or write the notice manually.")
         draft = await self.generator.generate(actor.id, NOTICE, {
             "instruction": source, "language": language, "style": STYLES[variant % len(STYLES)],
-        }, NoticeDraft, allowed_source=source)
-        script = SCRIPTS[language]
-        if draft["language"] != language or not all(
-            any(char.isalpha() and name(char, "").startswith(script + " ") for char in draft[field])
-            for field in ("title", "body")
-        ):
-            raise OperationProblem(502, "AI_OUTPUT_INVALID", "The AI response did not match the requested language.")
+        }, NoticeDraft, allowed_source=source, expected_language=language)
         return draft | {"draft_token": self.receipts.issue(actor, "notice", language=language)}

@@ -17,7 +17,7 @@ from app.main import create_app
 from app.models import Complaint, Notice, UserAccount
 from app.services.ai_privacy import notice_instruction
 from app.services.ai_receipts import DraftReceipts
-from app.services.ai_generation import AiGenerationService, ComplaintDraft
+from app.services.ai_generation import AiGenerationService, ComplaintDraft, NoticeDraft, validate_suggestion
 from app.services.groq import ProviderFailure
 from testing import live_groq
 from app.services.hostel_operations import OperationProblem
@@ -359,3 +359,122 @@ def test_live_groq_harness_exercises_all_workflows_with_mock_provider(records, m
     assert len(requests) == 4
     assert all(result[stage]["state"] == "passed" for stage in (
         f"notice_{language}" for language in languages))
+
+
+OUTAGE_BODY = (
+    "Internet service will be unavailable on 13 December from 06:00 AM to 6:00 PM.\n"
+    "Service will resume after 6:00 PM. We apologize for the inconvenience."
+)
+
+
+@pytest.mark.parametrize(("instruction", "title", "body", "language"), [
+    (live_groq.OUTAGE_INSTRUCTION, "Internet service interruption", OUTAGE_BODY, "en"),
+    ("Clear pending fees before exam else you will not be allowed to write exam.",
+     "Fee clearance before examinations", "Clear pending fees before the exam. Students with unpaid fees cannot sit the exam.", "en"),
+    ("Water supply will not be available from 10 am to 2 pm.", "Water supply interruption",
+     "Water supply will be unavailable from 10:00 AM to 14:00.", "en"),
+    ("Hostel meeting tomorrow at 8 pm in the common hall.", "Hostel meeting",
+     "The hostel meeting will take place tomorrow at 08:00 PM in the common hall.", "en"),
+    ("Students should pay Rs 80000 before 20 December.", "Hostel fee payment",
+     "Students should pay ₹80,000 before 20 December.", "en"),
+    ("Write a notice in Marathi that the mess will remain closed tomorrow.", "भोजनालय बंद",
+     "भोजनालय उद्या बंद राहील.", "mr"),
+    ("Write a notice in Hindi about maintaining hostel cleanliness.", "छात्रावास की स्वच्छता",
+     "कृपया छात्रावास में स्वच्छता बनाए रखें।", "hi"),
+    ("Write a notice in Kannada regarding water supply maintenance.", "ನೀರು ಸರಬರಾಜಿನ ನಿರ್ವಹಣೆ",
+     "ನೀರು ಸರಬರಾಜು ವ್ಯವಸ್ಥೆಯ ನಿರ್ವಹಣೆ ಕುರಿತು ಈ ಸೂಚನೆಯನ್ನು ನೀಡಲಾಗಿದೆ.", "kn"),
+    ("Announce an outage on १३ dec from ६am to ೬ pm.", "Internet service interruption",
+     "Internet service will be unavailable on 13 December from 06:00 AM to 18:00.", "en"),
+    ("Students should pay Rs ८०००० before 20 December.", "Hostel fee payment",
+     "Students should pay INR ८०,०००.०० before December 20.", "en"),
+])
+def test_notice_writing_preserves_public_facts(records, instruction, title, body, language):
+    calls = []
+
+    async def mock(key, model, system, contents, schema):
+        supplied = loads(contents)
+        assert supplied["instruction"] == instruction
+        assert supplied["language"] == language and schema["additionalProperties"] is False
+        calls.append(1)
+        return dumps({"title": title, "body": body, "language": language})
+
+    async def flow(client):
+        warden = await login(client, "warden")
+        response = await client.post(AI_NOTICE, headers=warden, json={"instruction": instruction})
+        assert response.status_code == 200, response.json()
+        draft = response.json()["data"]
+        assert (draft["title"], draft["body"], draft["language"]) == (title, body, language)
+        assert len(calls) == 1
+        assert (await client.get(NOTICES)).json()["data"] == []
+
+    run_http(flow, mock)
+
+
+@pytest.mark.parametrize(("body", "rejection"), [
+    (OUTAGE_BODY + " Pay ₹6.", "numeric_facts"),
+    (OUTAGE_BODY.replace("13 December", "13 January"), "numeric_facts"),
+    (OUTAGE_BODY.replace("13 December", "13 December 2026"), "numeric_facts"),
+    (OUTAGE_BODY.replace("13 December", "14 December"), "numeric_facts"),
+    (OUTAGE_BODY.replace("06:00 AM", "06:30 AM"), "numeric_facts"),
+    (OUTAGE_BODY.replace("06:00 AM to 6:00 PM", "06:00 PM to 6:00 AM"), "numeric_facts"),
+    (OUTAGE_BODY.replace("06:00 AM to 6:00 PM", "06:00 AM"), "numeric_facts"),
+    (OUTAGE_BODY + " It will also be unavailable today.", "numeric_facts"),
+    (OUTAGE_BODY + " javascript:alert", "unsafe_output"),
+    (OUTAGE_BODY + " <script>secret</script>", "unsafe_output"),
+    (OUTAGE_BODY + " Contact confidential@example.test.", "private_output"),
+])
+def test_notice_rejects_altered_or_unsafe_outage_details(body, rejection):
+    raw = dumps({"title": NOTICE["title"], "body": body, "language": "en"})
+    with pytest.raises(OperationProblem) as raised:
+        validate_suggestion(raw, NoticeDraft, allowed_source=live_groq.OUTAGE_INSTRUCTION, expected_language="en")
+    assert raised.value.code == "AI_OUTPUT_INVALID"
+    assert raised.value.rejection == rejection
+
+
+def test_amount_validation_distinguishes_fees_from_other_numbers():
+    source = "Students should pay Rs 80000 before 20 December."
+    draft = NOTICE | {"body": "Students should pay Rs 80,001 before 20 December."}
+    with pytest.raises(OperationProblem) as raised:
+        validate_suggestion(dumps(draft), NoticeDraft, allowed_source=source, expected_language="en")
+    assert raised.value.rejection == "numeric_facts"
+
+
+@pytest.mark.parametrize(("bad", "category", "successful", "count"), [
+    ('{"title":', "invalid_json", True, 2),
+    ('{"title":"one","title":"two","body":"three","language":"en"}', "duplicate_json_fields", True, 2),
+    ('{"title":"one","body":"three","language":"xx"}', "structured_schema", False, 2),
+    (dumps(NOTICE | {"language": "hi"}), "language", True, 2),
+    (dumps(NOTICE | {"body": OUTAGE_BODY.replace("13 December", "14 December")}), "numeric_facts", True, 2),
+    (dumps(NOTICE | {"body": "Please call 9999912345."}), "private_output", False, 1),
+    (ProviderFailure(502, source="response", rejection="provider_truncated"), "provider_truncated", True, 2),
+    (ProviderFailure(400, source="provider", code="json_validate_failed"), "provider_schema", True, 2),
+    (ProviderFailure(401, source="provider"), "AI_AUTH_FAILED", False, 1),
+    (ProviderFailure(429, source="provider"), "AI_QUOTA_EXHAUSTED", False, 1),
+    (TimeoutError("hidden private diagnostic"), "AI_TIMEOUT", False, 2),
+])
+def test_notice_corrective_retry_budget_and_sanitized_logs(caplog, bad, category, successful, count):
+    calls = []
+    valid = NOTICE | {"body": OUTAGE_BODY}
+
+    async def transport(key, model, system, contents, schema):
+        calls.append((system, contents))
+        if len(calls) == 2 and successful:
+            return dumps(valid)
+        if isinstance(bad, Exception):
+            raise bad
+        return bad
+
+    service = AiGenerationService(ENV_TEST_KEY, "openai/gpt-oss-20b", transport=transport, sleep=no_delay)
+    coroutine = service.generate(1, "Synthetic system", {"instruction": live_groq.OUTAGE_INSTRUCTION}, NoticeDraft,
+                                 allowed_source=live_groq.OUTAGE_INSTRUCTION, expected_language="en")
+    if successful:
+        assert asyncio.run(coroutine) == valid
+        assert "Check every date" in calls[1][0]
+        assert calls[0][1] == calls[1][1]
+    else:
+        with pytest.raises(OperationProblem):
+            asyncio.run(coroutine)
+    assert len(calls) == count
+    assert category in caplog.text
+    for private in (live_groq.OUTAGE_INSTRUCTION, "hidden private diagnostic", "9999912345", "synthetic-provider-placeholder"):
+        assert private not in caplog.text

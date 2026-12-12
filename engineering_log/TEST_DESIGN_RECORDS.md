@@ -276,3 +276,8 @@ Actual local results were 9 passing focused PDF tests, 3 passing targeted browse
 ## Professional portal verification design
 
 Verify that retired attendance correction and password routes reject authorized writes and that historical rows remain available and scoped. Verify manual complaint lifecycle, final resolution, route retirement, old audit preservation and hosted identity display boundaries. Exercise the single notice input with retained consequences, privacy gates, language, manual fallback, preview, replacement confirmation, regeneration and explicit publication. Compare paired synthetic browser screenshots across the five roles and requested widths. Verify password touch targets, existing Admin dialog cancel, a real decodable simulator QR with two contexts, receipts and ledger idempotency.
+
+
+## Notice outage regression cases
+
+The 71-test focused run passed in 17.20 seconds. It covers all eight supplied instructions, Unicode digits, moved or invented dates and years, changed amounts, altered times, missing end times, swapped endpoints, wrong language, malformed JSON, duplicate fields, schema and provider rejections, private content, XSS-like text, quota, timeout and sanitized logs. Two actual isolated Chromium workflows passed. The AI browser workflow mocks only the transport and exercises the real notice route, validator, signed draft, preview, explicit confirmation and draft publication. The manual workflow exercised drafting, visibility, publication and withdrawal on synthetic records.

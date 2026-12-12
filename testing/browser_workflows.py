@@ -1,6 +1,7 @@
 """Headless Playwright workflows on a throwaway SQLite database."""
 
 import argparse
+import json
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from importlib.metadata import version
@@ -472,40 +473,62 @@ def notices(w):
     w.expect(student.locator("#notice-list")).to_contain_text("No notices")
 
 
+async def outage_provider(key, model, system, contents, schema):
+    """Return a deterministic provider reply through the real application validator."""
+    from testing.live_groq import OUTAGE_INSTRUCTION
+    instruction = json.loads(contents)
+    assert instruction["instruction"] == OUTAGE_INSTRUCTION
+    assert instruction["language"] == "en" and schema["additionalProperties"] is False
+    alternative = instruction["style"].startswith("Direct")
+    title = "Scheduled internet outage" if alternative else "Internet service interruption"
+    body = ("Internet will be unavailable on 13 December from 06:00 AM to 06:00 PM. "
+            "Service will resume after 06:00 PM. We apologize for the inconvenience.")
+    if alternative:
+        body = ("On 13 December, internet service will be interrupted from 6:00 AM to 6:00 PM. "
+                "Service will be restored after 6:00 PM. We apologize for the inconvenience.")
+    return json.dumps({"title": title, "body": body, "language": "en"})
+
+
 def notice_assistant(w):
+    from testing.live_groq import OUTAGE_INSTRUCTION
+
     page = w.login("warden")
     w.goto(page, "/notices")
-    instruction = "Clear pending fees before exam else you will not be allowed to write exam."
-    calls = []
-
-    def mock_provider(route):
-        calls.append(route.request.post_data_json)
-        version = len(calls)
-        route.fulfill(json={"data": {
-            "title": "Fee clearance before examinations" if version == 1 else "Examination fee clearance",
-            "body": "Students with unpaid fees will not be allowed to sit the exam.",
-            "language": "en", "draft_token": "synthetic-test-proof",
-        }})
-
-    page.route("**/api/v1/ai/notice-assistance?*", mock_provider)
     page.locator("#notice-title").fill("Manual title")
     page.locator("#notice-body").fill("Manual content.")
-    page.locator("#notice-instruction").fill(instruction)
+    page.locator("#notice-instruction").fill(OUTAGE_INSTRUCTION)
     page.get_by_role("button", name="Generate Notice").click()
-    w.expect(page.locator("#notice-ai-preview")).to_contain_text("will not be allowed to sit the exam")
+    preview = page.locator("#notice-ai-preview")
+    w.expect(preview).to_contain_text("13 December from 06:00 AM to 06:00 PM")
+    w.expect(preview).to_contain_text("resume after 06:00 PM")
+    w.expect(preview).to_contain_text("apologize")
     w.expect(page.locator("#notice-title")).to_have_value("Manual title")
     page.get_by_role("button", name="Use Notice").click()
     w.expect(page.locator("#notice-title")).to_have_value("Manual title")
     page.get_by_role("button", name="Regenerate").click()
-    w.expect(page.locator("#notice-ai-title")).to_have_text("Examination fee clearance")
+    w.expect(page.locator("#notice-ai-title")).to_have_text("Scheduled internet outage")
+    w.expect(preview).to_contain_text("from 6:00 AM to 6:00 PM")
     page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Use Notice").click()
-    w.expect(page.locator("#notice-title")).to_have_value("Examination fee clearance")
-    w.expect(page.locator("#notice-body")).to_have_value("Students with unpaid fees will not be allowed to sit the exam.")
-    require(calls == [{"instruction": instruction}, {"instruction": instruction}],
-            "The assistant should send only the natural-language instruction on each request.")
+    w.expect(page.locator("#notice-title")).to_have_value("Scheduled internet outage")
+    w.expect(page.locator("#notice-body")).to_have_value(
+        "On 13 December, internet service will be interrupted from 6:00 AM to 6:00 PM. "
+        "Service will be restored after 6:00 PM. We apologize for the inconvenience.")
     require(not w.api(page, "/notices")["data"], "Using an AI draft must not publish or save it.")
+    page.locator("#notice-title").fill("Internet outage on 13 December")
+    page.get_by_role("button", name="Preview", exact=True).click()
+    w.expect(page.get_by_role("dialog")).to_contain_text("Internet outage on 13 December")
+    page.get_by_role("button", name="Close preview").click()
 
+    page.get_by_role("button", name="Publish Notice", exact=True).click()
+    require(not w.api(page, "/notices")["data"], "Dismissing publication must not save or publish the notice.")
+    page.get_by_role("button", name="Save draft", exact=True).click()
+    w.expect(page.locator("#notice-feedback")).to_have_text("Draft saved.")
+    draft = w.api(page, "/notices")["data"][0]
+    require(draft["ai_assisted"] and not draft["published_at"], "Saving an AI draft must not publish it.")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.get_by_role("button", name="Approve and publish").click()
+    w.expect(page.locator("#notice-feedback")).to_have_text("Notice published.")
 
 
 def security(w):
@@ -793,7 +816,17 @@ def main():
                 for key, result in cases.items():
                     start = monotonic()
                     with ExitStack() as stack:
-                        origin, fixture = stack.enter_context(isolated_server())
+                        options = {}
+                        if key == "notice-assistant":
+                            from functools import partial
+                            from unittest.mock import patch
+
+                            from app.services.ai_generation import AiGenerationService
+
+                            stack.enter_context(patch("app.main.AiGenerationService",
+                                                      partial(AiGenerationService, transport=outage_provider)))
+                            options["key"] = "synthetic-browser-provider"
+                        origin, fixture = stack.enter_context(isolated_server(**options))
                         report["temporary_db_revision"] = fixture[-1]
                         workflow = Workflow(browser, origin, fixture, stack, expect)
                         workflow.screenshots = screenshots

@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict, SettingsError
+from app.core.institution import DEPARTMENTS, HOSTELS
+
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
@@ -54,11 +56,11 @@ class Settings(BaseSettings):
 
     @property
     def hostels(self) -> frozenset[str]:
-        return parse_codes("DEMO-HOSTEL" if self.hostel_codes is None else self.hostel_codes)
+        return parse_codes(",".join(HOSTELS) if self.hostel_codes is None else self.hostel_codes)
 
     @property
     def departments(self) -> frozenset[str]:
-        return parse_codes("DEMO-DEPT" if self.department_codes is None else self.department_codes)
+        return parse_codes(",".join(DEPARTMENTS) if self.department_codes is None else self.department_codes)
 
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":

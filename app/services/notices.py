@@ -12,13 +12,13 @@ from app.services.hostel_operations import HostelOperations, OperationProblem
 
 
 def review_digest(row):
-    body = [row.id, row.hostel_code, row.title, row.body, row.language, row.ai_assisted]
+    body = [row.id, row.hostel_code, row.title, row.body, row.language, row.ai_assisted, row.department_code]
     return sha256(dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 def notice_view(row, role):
     data = {"id": row.id, "title": row.title, "body": row.body, "language": row.language,
-            "published_at": row.published_at}
+            "published_at": row.published_at, "department_code": row.department_code}
     if role in ("principal", "hod"):
         data["hostel_code"] = row.hostel_code
     if role == "warden":
@@ -68,18 +68,24 @@ class NoticeService(HostelOperations):
         if row.published_at is not None:
             raise OperationProblem(409, "NOTICE_NOT_DRAFT", "Only an unpublished draft can be edited or approved.")
 
-    def create(self, actor, title, body, language, draft_token):
+    def create(self, actor, title, body, language, draft_token, department_code=None):
         hostel = self.hostel(actor, "warden")
 
         def operation(records):
+            self._audience(records, department_code)
             assisted = draft_token is not None
             if assisted:
                 self.receipts.verify(draft_token, actor, "notice", language=language)
             row = records.save(Notice(hostel_code=hostel, author_id=actor.id, title=title,
-                                      body=body, language=language, ai_assisted=assisted))
+                                      body=body, language=language, ai_assisted=assisted, department_code=department_code))
             return notice_view(row, actor.role)
 
         return self.write(actor, operation)
+
+    @staticmethod
+    def _audience(records, code):
+        if code is not None and code not in records.session.info["departments"]:
+            raise OperationProblem(422, "INVALID_AUDIENCE", "Choose an available department.")
 
     def edit(self, actor, item_id, changes, draft_token):
         self.hostel(actor, "warden")
@@ -90,6 +96,7 @@ class NoticeService(HostelOperations):
             if draft_token is not None:
                 self.receipts.verify(draft_token, actor, "notice", language=changes.get("language", row.language))
                 row.ai_assisted = True
+            self._audience(records, changes.get("department_code", row.department_code))
             for field, value in changes.items():
                 setattr(row, field, value)
             row.approved_by_id = row.approved_at = None

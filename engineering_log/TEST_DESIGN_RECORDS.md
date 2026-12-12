@@ -1,5 +1,19 @@
 # Test Design Records
 
+## Final independent QA audit
+
+Current candidate execution recorded 240 pytest passes in 39.21 seconds, 16 standard Chromium passes in 95.92 seconds, 15 targeted Chromium cases (14 PASS, one UI ISSUE) and a passing cross-device recheck in 6.44 seconds. The audit added canonical two-hostel and two-department fixtures, email session recreation for all five roles, receipt content and permissions, and network recovery checks. The per-case CSV also records separate PDF and layout issues, blocked hosted results, and unexecuted checks. [Final QA evidence](../testing_evidence/final_qa/FINAL_QA_REPORT.md).
+
+## Final UAT execution design
+
+Run the retained regression suite with new isolated cases for five-account migration preservation, authorized scope mapping, canonical labels, academic-year write denial for Admin, planned attendance ranges, daily scope and expiry, safe AI topics, department notice publication and sandbox transactions. Two concurrent payment attempts against one balance exercise SQLite locking. PostgreSQL output is compiled offline and does not demonstrate PostgreSQL contention.
+
+The Chromium harness covers the original workflows with updated interaction contracts, plus QR cross-device checkout and responsive coverage at eight specified viewports. It decodes generated QR images with the locally installed JavaScript decoder and uses independent browser contexts for laptop and mobile. Attendance uses browser geolocation and a synthetic video stream. This evidence cannot establish physical-device camera performance.
+
+The live Groq harness verified manual fallback locally. It reported one transport-blocked preflight and eight provider-dependent skips. The ten previous developer-reported live checks remain separate evidence.
+
+Final execution used `python -B -m pytest tests -q --tb=short --color=no` with a unique temporary base directory (240 passed in 39.31 seconds). `python -B -m testing.browser_workflows` recorded 16 passes in 97.84 seconds with revision 0006. `python -B -m testing.security_review` completed successfully. The migration SQL rendered through `python -B -m alembic upgrade 0005_account_management:0006_hostel_operations --sql`.
+
 ## Administrator and onboarding verification design
 
 `tests/test_account_management.py` exercises explicit one-time provisioning, authentication by identifier or case-insensitive email, ambiguous legacy login, account type and warden restrictions, Admin hostel selection and cross-hostel isolation, checkbox activation and password reset/change, bcrypt 72-byte boundaries, duplicate email and ID rejection, captured-session revocation, last-admin protection under contention, audit rows, legacy users and notice FK preservation on SQLite, and PostgreSQL migration SQL compilation. Original automated tests remain unchanged.
@@ -248,3 +262,12 @@ The complete suite passed 184 in 41.84 seconds, with all 10 headless browser wor
 ## Groq cutover verification
 
 The provider-specific mocked suite now checks Groq wire format, the strict response schema, empty/refused/truncated/tool-call responses, transport classification, preflight stop behavior, configured model precedence and optional credentials. The full mocked live harness checks protected complaint/solution actions and all four notice languages, including separate publish approval. Health tests verify both the normal readiness response and a generic database error response outside the JSON catalogue. Full outcome: 192 pytest passes in 45.78 seconds, and 10 Chromium workflows passed in 84.41 seconds. The direct live runner exercised the manual fallback and skipped nine Groq calls with no key configured. Live provider quality and quota remain unverified.
+
+
+## Final QA correction regression design and execution
+
+- Admin edit cancellation covers all editable fields, Cancel, Escape, Close, a different selected account, an intervening database change and successful save. DB reads confirm the discarded edits were never persisted.
+- Receipt tests cover shaped English, Hindi, Marathi and Kannada bytes, independent Xpdf text extraction, and rejection of an unsupported glyph. The browser case checks transaction data, authorization and idempotency. Windows PDF rasterization was visually inspected for the three Indic fixtures.
+- Warden quick actions check seven equal-height controls, touch sizing, wrapping and overflow at 320, 375, 390, 430, 768 and 1440 px. The narrow and desktop layouts were visually reviewed.
+
+Actual local results were 9 passing focused PDF tests, 3 passing targeted browser cases, 4 passing affected workflows and 249 passing full regression tests. Browser and audit run groups overlap in functionality and are reported separately.

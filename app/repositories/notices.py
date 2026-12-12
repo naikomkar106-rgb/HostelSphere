@@ -1,6 +1,6 @@
 """Scope notice queries before resolving any resource ID."""
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.models import Notice, UserAccount
 from app.repositories.hostel_records import HostelRecords
@@ -14,13 +14,15 @@ class NoticeRecords(HostelRecords):
             return query.where(Notice.hostel_code == actor.hostel_code)
         query = query.where(Notice.published_at.is_not(None), Notice.withdrawn_at.is_(None))
         if actor.role == "student":
-            return query.where(Notice.hostel_code == actor.hostel_code)
+            return query.where(Notice.hostel_code == actor.hostel_code,
+                               or_(Notice.department_code.is_(None), Notice.department_code == actor.department_code))
         if actor.role == "hod":
             audience = select(UserAccount.id).where(
                 UserAccount.hostel_code == Notice.hostel_code, UserAccount.department_code == actor.department_code,
                 UserAccount.role == "student", UserAccount.is_active.is_(True),
             ).correlate(Notice)
-            return query.where(audience.exists())
+            return query.where(audience.exists(), or_(Notice.department_code.is_(None),
+                                                      Notice.department_code == actor.department_code))
         return query
 
     def notice(self, actor, item_id, *, lock=False):

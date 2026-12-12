@@ -29,7 +29,7 @@ async function request(path, method = "GET", payload) {
     if (main.dataset.hostel) (options.headers ||= {})["X-Hostel-Code"] = main.dataset.hostel;
     const result = await fetch(base + path, options);
     const body = await result.json();
-    if (!result.ok) throw new Error(body.error?.message || "Attendance request failed.");
+    if (!result.ok) throw Object.assign(new Error(body.error?.message || "Attendance request failed."), {code: body.error?.code});
     return body;
 }
 
@@ -40,7 +40,7 @@ function element(tag, text) {
 }
 
 function stamp(value) {
-    return new Date(value).toLocaleString();
+    return HostelUI.dateTime(value);
 }
 
 function selected() {
@@ -48,11 +48,12 @@ function selected() {
 }
 
 function isOpen(item) {
-    return item && !item.closed_at && Date.now() < Date.parse(item.closes_at);
+    const now = Date.now();
+    return item && !item.closed_at && now >= Date.parse(item.opened_at) && now < Date.parse(item.closes_at);
 }
 
 function showError(error) {
-    feedback.textContent = error.message;
+    feedback.textContent = error instanceof TypeError ? "Could not connect. Check your network and try again." : error.message;
 }
 
 function clearQR() {
@@ -60,8 +61,8 @@ function clearQR() {
     const image = byId("attendance-qr");
     image.hidden = true;
     image.removeAttribute("src");
-    byId("qr-manual").hidden = true;
-    byId("qr-text").textContent = "";
+    byId("full-qr").hidden = true;
+    byId("large-qr").removeAttribute("src");
 }
 
 function onSessionChanged() {
@@ -92,7 +93,7 @@ async function loadSessions(preferred = sessionSelect?.value) {
         sessionSelect.append(empty);
     }
     for (const item of data) {
-        const option = element("option", "#" + item.id + " · " + stamp(item.opened_at) + (isOpen(item) ? " · Active" : " · Closed"));
+        const option = element("option", "#" + item.id + " · " + stamp(item.opened_at) + (isOpen(item) ? " · Active" : item.closed_at || Date.now() >= Date.parse(item.closes_at) ? " · Closed" : " · Scheduled"));
         option.value = item.id;
         sessionSelect.append(option);
     }
@@ -110,8 +111,8 @@ async function refreshQR(item) {
         if (selected()?.id !== item.id || !isOpen(item)) return;
         byId("attendance-qr").src = data.qr_image;
         byId("attendance-qr").hidden = false;
-        byId("qr-manual").hidden = false;
-        byId("qr-text").textContent = data.qr_token;
+        byId("full-qr").hidden = false;
+        byId("large-qr").src = data.qr_image;
         qrExpires = Date.parse(data.expires_at);
         nextQR = qrExpires;
     } catch (error) {
@@ -128,13 +129,18 @@ async function refreshRoster(item) {
         const result = await request("/records?roster=true&limit=1&session_id=" + item.id);
         if (selected()?.id !== item.id) return;
         byId("present-count").textContent = result.summary.present;
-        byId("absent-count").textContent = result.summary.absent;
+        const closed = result.closure.closed;
+        byId("missing-label").textContent = closed ? "Absent" : "Pending";
+        byId("absent-count").textContent = closed ? result.closure.absent : result.closure.pending;
+        byId("eligible-count").textContent = result.closure.total;
+        byId("attendance-percent").textContent = result.closure.percentage + "%";
         const students = result.roster;
         const roster = byId("attendance-roster");
         roster.replaceChildren(...students.map(student => {
             const row = document.createElement("tr");
             row.append(element("td", student.usn), element("td", student.full_name || "—"),
-                element("td", student.present ? "Present" : "Absent"));
+                element("td", student.present ? "Present" : closed ? "Absent" : "Pending"),
+                element("td", student.recorded_at ? HostelUI.time(student.recorded_at) : "—"));
             return row;
         }));
         const picker = byId("fallback-student");
@@ -157,9 +163,11 @@ function tick() {
     const active = isOpen(item);
     const now = Date.now();
     byId("session-countdown").textContent = active ? "Session closes in " +
-        Math.ceil((Date.parse(item.closes_at) - now) / 1000) + " seconds." : "No active session selected.";
+        Math.ceil((Date.parse(item.closes_at) - now) / 1000) + " seconds." : item && !item.closed_at && now < Date.parse(item.opened_at)
+        ? "Scheduled for " + stamp(item.opened_at) + " · Closes " + HostelUI.time(item.closes_at)
+        : item ? "Attendance closed." : "No active session selected.";
     if (warden) {
-        byId("close-session").disabled = !active;
+        byId("close-session").disabled = !item || item.closed_at || now >= Date.parse(item.closes_at);
         byId("generate-password").disabled = !active;
         byId("fallback-student").disabled = !active || !byId("fallback-student").options.length;
         byId("mark-password").disabled = byId("fallback-student").disabled;
@@ -179,7 +187,7 @@ function tick() {
         if (item && !rosterBusy && now >= nextRoster) refreshRoster(item);
     } else {
         byId("scan-qr").disabled = !active;
-        byId("submit-location").disabled = !active;
+        byId("submit-location").disabled = !active || !byId("scan-token").value;
         if (!active && !byId("stop-scan").hidden) stopCamera();
     }
 }
@@ -264,25 +272,46 @@ if (sessionSelect) {
 }
 
 if (warden) {
+    byId("full-qr").addEventListener("click", () => byId("qr-dialog").showModal());
+    byId("attendance-date").value = HostelUI.today();
+    function clockField(phase, value) {
+        const parts = new Intl.DateTimeFormat("en-US", {timeZone:"Asia/Kolkata", hour:"numeric", minute:"2-digit",
+            hour12:true}).formatToParts(value);
+        const find = part => parts.find(item => item.type === part).value;
+        byId(phase + "-hour").value = find("hour");
+        byId(phase + "-minute").value = Number(find("minute"));
+        byId(phase + "-meridiem").value = find("dayPeriod");
+    }
+    clockField("start", new Date());
+    clockField("close", new Date(Date.now() + 15 * 60000));
+    function instant(day, phase) {
+        const hour = Number(byId(phase + "-hour").value) % 12 + (byId(phase + "-meridiem").value === "PM" ? 12 : 0);
+        const minute = Number(byId(phase + "-minute").value);
+        return day + "T" + String(hour).padStart(2,"0") + ":" + String(minute).padStart(2,"0") + ":00+05:30";
+    }
     byId("session-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
         const fields = new FormData(form);
-        const payload = {duration_minutes: Number(fields.get("duration_minutes")), geofence_radius_m: Number(fields.get("geofence_radius_m"))};
+        const start = byId("attendance-date").value;
+        const payload = {opened_at: instant(start, "start"), closes_at: instant(start, "close"), geofence_radius_m: Number(fields.get("geofence_radius_m"))};
+        const submit = event.submitter;
+        if (submit.disabled) return;
+        submit.disabled = true;
         for (const name of ["latitude", "longitude"]) {
             if (fields.get(name) !== "") payload[name] = Number(fields.get(name));
         }
         try {
             const result = await request("/sessions", "POST", payload);
-            feedback.textContent = "Attendance session started.";
+            feedback.textContent = isOpen(result.data) ? "Attendance started." : "Attendance scheduled.";
             await loadSessions(result.data.id);
         } catch (error) {
             showError(error);
-        }
+        } finally { submit.disabled = false; }
     });
     byId("close-session").addEventListener("click", async () => {
         const item = selected();
-        if (!isOpen(item)) return;
+        if (!item || !window.confirm("Close this attendance session?")) return;
         try {
             await request("/sessions", "POST", {action: "close", session_id: item.id});
             feedback.textContent = "Attendance session closed.";
@@ -322,16 +351,33 @@ if (warden) {
         }
     });
 } else if (sessionSelect) {
+    function setCode(raw) {
+        const match = /#qr=([A-Za-z0-9_.-]{1,2048})$/.exec(raw);
+        const token = match ? match[1] : /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(raw) ? raw : "";
+        if (!token) { feedback.textContent = "This is not a HostelSphere attendance QR."; return false; }
+        byId("scan-token").value = token;
+        byId("qr-checkin").hidden = false;
+        byId("scan-ready").hidden = false;
+        tick();
+        return true;
+    }
+    const fragment = location.hash;
+    if (fragment.startsWith("#qr=")) {
+        setCode(fragment);
+        history.replaceState(null, "", location.pathname + location.search);
+    }
     byId("scan-qr").addEventListener("click", async () => {
-        if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
-            feedback.textContent = "Camera scanning is unavailable in this browser. Enter the QR text or ask your warden.";
+        if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window) && !window.jsQR) {
+            feedback.textContent = "In-app scanning is unavailable here. Scan with your phone camera, then open the attendance link, or ask your warden.";
             return;
         }
         stopCamera();
         const version = cameraVersion;
         byId("stop-scan").hidden = false;
         try {
-            const detector = new BarcodeDetector({formats: ["qr_code"]});
+            const detector = "BarcodeDetector" in window ? new BarcodeDetector({formats: ["qr_code"]}) : null;
+            const canvas = document.createElement("canvas");
+            const context = canvas.getContext("2d", {willReadFrequently: true});
             const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}}, audio: false});
             if (version !== cameraVersion) {
                 stream.getTracks().forEach(track => track.stop());
@@ -345,19 +391,30 @@ if (warden) {
             async function scan() {
                 if (version !== cameraVersion) return;
                 try {
-                    const results = await detector.detect(video);
+                    let value;
+                    if (detector) {
+                        try { value = (await detector.detect(video))[0]?.rawValue; } catch { /* Try the local decoder. */ }
+                    }
+                    if (!value && window.jsQR && video.videoWidth) {
+                        const scale = Math.min(1, 800 / video.videoWidth);
+                        canvas.width = Math.round(video.videoWidth * scale);
+                        canvas.height = Math.round(video.videoHeight * scale);
+                        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+                        value = window.jsQR(pixels.data, pixels.width, pixels.height)?.data;
+                    }
                     if (version !== cameraVersion) return;
-                    if (results[0]?.rawValue) {
-                        byId("scan-token").value = results[0].rawValue;
+                    if (value) {
+                        const accepted = setCode(value);
                         stopCamera();
-                        feedback.textContent = "QR scanned. Submit to request your location.";
+                        if (accepted) feedback.textContent = "QR scanned. Submit to request your location.";
                     } else {
                         window.setTimeout(scan, 150);
                     }
                 } catch {
                     if (version === cameraVersion) {
                         stopCamera();
-                        feedback.textContent = "Camera scan failed. Enter the QR text or ask your warden.";
+                        feedback.textContent = "The camera could not read the QR. Try scanning again or use your phone camera.";
                     }
                 }
             }
@@ -365,17 +422,29 @@ if (warden) {
         } catch {
             if (version === cameraVersion) {
                 stopCamera();
-                feedback.textContent = "Camera permission or access failed. Enter the QR text or ask your warden.";
+                feedback.textContent = "Camera access was denied or unavailable. Check permissions or use your phone camera.";
             }
         }
     });
     byId("stop-scan").addEventListener("click", stopCamera);
     window.addEventListener("pagehide", stopCamera);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stopCamera(); });
     let checking = false;
+    async function success() {
+        const result = await request("/daily");
+        const entry = result.data.students.find(row => row.status === "present");
+        if (!entry) { feedback.textContent = "Your attendance record needs review by the warden."; return; }
+        byId("attendance-success-details").textContent = [entry.full_name, entry.usn,
+            HostelUI.dateTime(entry.recorded_at), HostelUI.scope(entry.hostel)].filter(Boolean).join(" · ");
+        byId("attendance-success").showModal();
+        byId("qr-checkin").hidden = true;
+        stopCamera();
+    }
     byId("qr-checkin").addEventListener("submit", (event) => {
         event.preventDefault();
         const item = selected();
-        if (checking || !isOpen(item)) return;
+        if (checking) return;
+        if (!isOpen(item)) { feedback.textContent = "No open attendance session. Check the time or ask your warden."; return; }
         const qr_token = byId("scan-token").value.trim();
         if (!qr_token) return;
         if (!navigator.geolocation) {
@@ -383,6 +452,7 @@ if (warden) {
             return;
         }
         checking = true;
+        byId("submit-location").disabled = true;
         navigator.geolocation.getCurrentPosition(async ({coords}) => {
             try {
                 await request("/sessions/" + item.id + "/check-ins/qr", "POST", {
@@ -390,14 +460,16 @@ if (warden) {
                 });
                 byId("scan-token").value = "";
                 feedback.textContent = "Attendance recorded.";
-                await loadHistory();
+                await Promise.all([success(), loadHistory()]);
+                window.dispatchEvent(new Event("attendance-update"));
             } catch (error) {
-                showError(error);
+                if (error.code === "ATTENDANCE_DUPLICATE") await success();
+                else showError(error);
             } finally {
-                checking = false;
+                checking = false; tick();
             }
         }, () => {
-            checking = false;
+            checking = false; tick();
             feedback.textContent = "Location permission or access failed. Ask your warden for supervised fallback.";
         }, {enableHighAccuracy: true, timeout: 10000, maximumAge: 0});
     });

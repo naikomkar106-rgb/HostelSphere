@@ -6,14 +6,16 @@
   <title>Accounts | HostelSphere</title>
   <link rel="stylesheet" href="/static/css/auth.css">
   <link rel="stylesheet" href="/static/css/dashboard.css">
-  <script src="/static/js/auth.js" defer></script>
+  {% include "institution_assets.html" %}
+<script src="/static/js/auth.js" defer></script>
   <script src="/static/js/accounts.js" defer></script>
 </head>
 <body>
   <div class="dashboard-layout">
     <aside class="dashboard-sidebar">
       <header class="dashboard-brand"><a href="/home">HostelSphere</a></header>
-      <nav class="dashboard-nav" aria-label="Accounts"><a href="/home">Dashboard</a><a href="/account/password">Change password</a></nav>
+      <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="account-navigation">Menu</button>
+      <nav id="account-navigation" class="dashboard-nav" aria-label="Accounts"><a href="/home">Dashboard</a><a href="/account/password">Change password</a></nav>
       <form id="logout-form" method="post" action="/api/v1/auth/logout" data-csrf="{{ csrf_token }}">
         <button type="submit" disabled>Sign out</button><p id="auth-feedback" role="status"></p>
       </form>
@@ -48,9 +50,9 @@
           <label for="create-identifier">SRN, USN or staff ID</label><input id="create-identifier" name="identifier" maxlength="32" required>
           <label for="create-email">Email address</label><input id="create-email" name="email" type="email" maxlength="254" required>
           {% if admin %}
-          <label for="create-hostel">Hostel</label><select id="create-hostel" name="hostel_code"><option value="">Select hostel</option>{% for code in hostels %}<option>{{ code }}</option>{% endfor %}</select>
-          {% else %}<p>Hostel {{ identity.hostel_code }}</p>{% endif %}
-          <label for="create-department">Department</label><select id="create-department" name="department_code"><option value="">Select department</option>{% for code in departments %}<option>{{ code }}</option>{% endfor %}</select>
+          <label for="create-hostel">Hostel</label><select id="create-hostel" name="hostel_code"><option value="">Select hostel</option>{% for code in hostels %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
+          {% else %}<p>Hostel {{ identity.hostel_code | scope_label }}</p>{% endif %}
+          <label for="create-department">Department</label><select id="create-department" name="department_code"><option value="">Select department</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
           <p>Use at least 12 characters and at most 72 UTF-8 bytes. Students may enter their passwords privately.</p>
           <label for="create-password">Password</label><input id="create-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
           <label for="create-confirmation">Confirm password</label><input id="create-confirmation" name="confirmation" type="password" minlength="12" autocomplete="new-password" required>
@@ -64,8 +66,8 @@
         <form id="account-filter" class="dashboard-filter">
           <label for="account-search">Name, email, USN or staff ID</label><input id="account-search" name="search" maxlength="254">
           <label for="filter-role">Role</label><select id="filter-role" name="role"><option value="">All roles</option>{% for role in ('student', 'warden', 'principal', 'hod', 'admin') %}<option>{{ role }}</option>{% endfor %}</select>
-          <label for="filter-hostel">Hostel</label><select id="filter-hostel" name="hostel_code"><option value="">All hostels</option>{% for code in hostels %}<option>{{ code }}</option>{% endfor %}</select>
-          <label for="filter-department">Department</label><select id="filter-department" name="department_code"><option value="">All departments</option>{% for code in departments %}<option>{{ code }}</option>{% endfor %}</select>
+          <label for="filter-hostel">Hostel</label><select id="filter-hostel" name="hostel_code"><option value="">All hostels</option>{% for code in hostels %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
+          <label for="filter-department">Department</label><select id="filter-department" name="department_code"><option value="">All departments</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
           <label for="filter-status">Status</label><select id="filter-status" name="is_active"><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select>
           <button type="submit">Search</button>
         </form>
@@ -74,25 +76,33 @@
         <button type="button" id="more-accounts" hidden>Load more</button>
       </section>
       <section class="dashboard-panel" id="account-editor" hidden>
-        <h2>Edit selected account</h2>
+        <h2>Selected account</h2>
         <p id="selected-account"></p>
+        <p id="edit-feedback" role="status"></p>
+        <div class="quick-actions"><button type="button" id="show-edit">Edit Account</button>
+          <button type="button" id="show-reset">Reset User Password</button><button type="button" id="toggle-status"></button></div>
+        <dialog id="edit-dialog"><h2>Edit Account</h2><p id="edit-target"></p>
+        <button type="button" data-close="edit-dialog" class="secondary" aria-label="Close edit account">Close</button>
         <form id="edit-account" method="post">
           <label for="edit-name">Full name</label><input id="edit-name" name="full_name" maxlength="120">
           <label for="edit-identifier">SRN, USN or staff ID</label><input id="edit-identifier" name="identifier" maxlength="32" required>
           <label for="edit-email">Email address</label><input id="edit-email" name="email" type="email" maxlength="254">
           <label for="edit-role">Role</label><select id="edit-role" name="role">{% for role in ('student', 'warden', 'principal', 'hod', 'admin') %}<option>{{ role }}</option>{% endfor %}</select>
-          <label for="edit-hostel">Hostel</label><select id="edit-hostel" name="hostel_code"><option value="">None</option>{% for code in hostels %}<option>{{ code }}</option>{% endfor %}</select>
-          <label for="edit-department">Department</label><select id="edit-department" name="department_code"><option value="">None</option>{% for code in departments %}<option>{{ code }}</option>{% endfor %}</select>
-          <label for="edit-active"><input id="edit-active" name="is_active" type="checkbox"> Active</label>
-          <button type="submit" disabled>Save account</button>
-        </form>
-        <h2>Reset selected account password</h2>
+          <label for="edit-hostel">Hostel</label><select id="edit-hostel" name="hostel_code"><option value="">None</option>{% for code in hostels %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
+          <label for="edit-department">Department</label><select id="edit-department" name="department_code"><option value="">None</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
+          <button type="submit" disabled>Save Changes</button>
+          <button type="button" data-close="edit-dialog" class="secondary">Cancel</button>
+          <p id="edit-dialog-feedback" role="status"></p>
+        </form></dialog>
+        <dialog id="reset-dialog"><h2>Reset User Password</h2><p id="reset-target"></p>
+        <p>Only this user's password changes. Their existing sessions will end.</p>
         <form id="reset-account" method="post">
+          <label for="reset-admin">Your administrator password</label><input id="reset-admin" name="administrator_password" type="password" autocomplete="current-password" required>
           <label for="reset-password">New password</label><input id="reset-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
           <label for="reset-confirmation">Confirm new password</label><input id="reset-confirmation" name="confirmation" type="password" minlength="12" autocomplete="new-password" required>
-          <button type="submit" disabled>Reset password</button>
-        </form>
-        <p id="edit-feedback" role="status"></p>
+          <button type="submit" disabled>Reset password</button><button type="button" data-close="reset-dialog" class="secondary">Cancel</button>
+          <p id="reset-dialog-feedback" role="status"></p>
+        </form></dialog>
       </section>
       {% endif %}
       {% endif %}

@@ -1,10 +1,11 @@
 """Attendance catalogue routes and role-specific HTML views."""
 
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AwareDatetime, Field, SecretStr, model_validator
 
 from app.routers.auth import PAGE_HEADERS
 from app.routers.hostel_records import Details, Payload, Student, Warden, render_page, response
@@ -24,6 +25,8 @@ class SessionCommand(Payload):
     geofence_radius_m: Annotated[int, Field(ge=1, le=10000, strict=True)] = 100
     latitude: Latitude | None = None
     longitude: Longitude | None = None
+    opened_at: AwareDatetime | None = None
+    closes_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def require_matching_fields(self):
@@ -32,6 +35,8 @@ class SessionCommand(Payload):
                 raise ValueError("Close requires only a session ID.")
         elif self.session_id is not None or (self.latitude is None) != (self.longitude is None):
             raise ValueError("Start requires both coordinates or neither.")
+        if (self.opened_at is None) != (self.closes_at is None):
+            raise ValueError('Provide both opening and closing times.')
         return self
 
 
@@ -63,13 +68,17 @@ def change_session(payload: SessionCommand, request: Request, session: Warden):
     if payload.action == "close":
         return response({"data": service.close(session.identity, payload.session_id)})
     return response({"data": service.start(session.identity, payload.duration_minutes,
-                                          payload.geofence_radius_m, payload.latitude, payload.longitude)}, 201)
+                                          payload.geofence_radius_m, payload.latitude, payload.longitude,
+                                          payload.opened_at, payload.closes_at)}, 201)
 
 
 @api.post("/sessions/{session_id}/qr-token")
 def issue_credential(session_id: ResourceId, request: Request, session: Warden,
                      credential: Literal["qr", "password"] = "qr"):
-    return response({"data": request.app.state.attendance.issue(session.identity, session_id, credential)})
+    origin = request.app.state.public_origin or str(request.base_url).rstrip("/")
+    return response({"data": request.app.state.attendance.issue(
+        session.identity, session_id, credential, origin + "/attendance#qr=",
+    )})
 
 
 @api.post("/sessions/{session_id}/check-ins/qr", status_code=201, dependencies=[Depends(require_json)])
@@ -84,6 +93,14 @@ def check_password(session_id: ResourceId, payload: PasswordCheckin, request: Re
     return response({"data": request.app.state.attendance.check_password(
         session.identity, session_id, payload.student_id, payload.attendance_password.get_secret_value(),
     )}, 201)
+
+
+@api.get("/daily")
+def daily_attendance(request: Request, session: CurrentUser, day: date | None = None):
+    actor = session.identity
+    if actor.role == "admin":
+        actor = scoped_session(request, session, ("warden",)).identity
+    return response({"data": request.app.state.attendance.daily(actor, day)})
 
 
 @api.get("/records")

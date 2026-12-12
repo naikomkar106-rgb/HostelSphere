@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 
-SCHEMA_REVISION = "0005_account_management"
+SCHEMA_REVISION = "0006_hostel_operations"
 
 
 class ScopedSession(Session):

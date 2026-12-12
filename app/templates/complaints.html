@@ -6,12 +6,13 @@
   <title>Complaints | HostelSphere</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
-  <script src="{{ url_for('static', path='js/hostel_records.js') }}" defer></script>
+  {% include "institution_assets.html" %}
+<script src="{{ url_for('static', path='js/hostel_records.js') }}" defer></script>
 </head>
 <body>
-  <header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code }}</span></header>
+  <header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code }}</span>{% include "section_menu.html" %}</header>
   <main class="records-workspace" data-module="complaints" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
-  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code }} · <a href="/home">Change hostel</a></p>{% endif %}
+  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code | scope_label }} · <a href="/home">Change hostel</a></p>{% endif %}
     <h1>Complaints</h1>
     {% set categories = [('electrical', 'Electrical'), ('plumbing', 'Plumbing'), ('cleanliness', 'Cleanliness'),
        ('internet', 'Internet'), ('furniture', 'Furniture'), ('safety', 'Safety'), ('other', 'Other')] %}

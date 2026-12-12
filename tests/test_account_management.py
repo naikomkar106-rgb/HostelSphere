@@ -126,7 +126,7 @@ def test_admin_explicit_hostel_dashboard_and_authorization(accounts):
         assert (await warden.get(API + "/accounts")).status_code == 403
         assert (await admin.post(API + "/rooms?hostel=DEMO-HOSTEL", headers=ORIGIN, json=room)).status_code == 403
         assert (await admin.get(API + "/me/room")).status_code == 403
-        assert sum(len(path) for path in app.openapi()["paths"].values()) == 44
+        assert sum(len(path) for path in app.openapi()["paths"].values()) == 51
     run(check)
 
 
@@ -205,7 +205,7 @@ def test_admin_edit_reset_password_and_revokes_sessions(accounts):
         assert (await admin.patch(path, headers=headers, json={"role": "hod", "department_code": "DEMO-DEPT"})).status_code == 200
         assert (await person.get(API + "/auth/me")).status_code == 401
         await login(person, "staff_id", "staff@example.test")
-        credentials = {"password": NEW_SAMPLE, "confirmation": NEW_SAMPLE}
+        credentials = {"password": NEW_SAMPLE, "confirmation": NEW_SAMPLE, "administrator_password": SAMPLE}
         assert (await admin.put(path + "/password", headers=headers, json=credentials)).status_code == 204
         assert (await person.get(API + "/auth/me")).status_code == 401
         denied = await login(person, "staff_id", "staff@example.test", expected=401)

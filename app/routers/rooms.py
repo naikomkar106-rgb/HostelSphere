@@ -53,7 +53,7 @@ def warden_rooms(request: Request) -> Response:
     proof = request.app.state.session_security.csrf_token(session.claims)
     return templates.TemplateResponse(
         request, "rooms.html", context={"floors": floors, "position_count": len(ROOM_POSITIONS),
-                                         "hostel": session.identity.hostel_code, "admin_scope": session.identity.admin_scope,
+                                         "hostel": session.identity.hostel_code, "identity": session.identity, "admin_scope": session.identity.admin_scope,
                                          "csrf_token": proof},
         headers=PAGE_HEADERS,
     )

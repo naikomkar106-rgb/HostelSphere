@@ -19,6 +19,10 @@ Work one module at a time. Before implementation, explain the proposed change us
 
 Implement operator-led provisioning, scoped registration, account management and session revocation. Dependencies are the deployed Phase 2 security controls and 0004 attendance schema. Local verification reported 211 regression cases and 14 Chromium workflows passing, together with a clean security audit and offline PostgreSQL SQL compilation. Before rollout, review the audit and migration, take a verified production backup and approve the release order. Live PostgreSQL application and hosted provisioning are separately gated. See [ADR-005](adr/ADR-005-administrator-account-management.md) and the [deployment runbook](DEPLOYMENT.md#account-management-rollout).
 
+## Final UAT release
+
+Review local verification, deploy the readiness compatibility change with auto-deploy enabled, rehearse backup and scope mapping, expand the production schema, apply verified scope assignments, publish the revised app and verify hosted workflows. See the [deployment runbook](DEPLOYMENT.md#final-uat-release-on-render).
+
 ## Phase 2 security carryovers
 
 - The Admin enhancement supersedes prototype token reuse on reactivation via account-level session versions. Logout only clears the browser cookie. Per-session denylisting remains a future design decision.

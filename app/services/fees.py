@@ -62,6 +62,7 @@ class FeeService(HostelOperations):
             assessed, paid = map(int, records.summary(actor.hostel_code, year))
             return self.page_result(items, limit, scope) | {"summary": {
                 "amount_paise": assessed, "paid_paise": paid, "balance_paise": assessed - paid,
+                "students": records.student_counts(actor.hostel_code, year),
             }}
 
     def assess(self, actor, student_id, year):

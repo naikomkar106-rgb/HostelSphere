@@ -183,12 +183,12 @@ def test_dashboard_aggregates_and_role_boundaries(dashboard_fixture):
                 assert row["metrics"]["students"] == 2 and row["metrics"]["occupied"] == 1
                 assert row["metrics"]["unconfigured_rooms"] == 71 and row["metrics"]["capacity"] == 2
                 assert row["metrics"]["active_visitors"] == 1
-                assert [(entry["present"], entry["absent"]) for entry in row["attendance"]] == [(1, 1)]
+                assert [(entry["present"], entry["absent"], entry["pending"]) for entry in row["attendance"]] == [(1, 0, 1)]
                 assert len(row["notices"]) == 2
             elif role == "principal":
                 assert row["metrics"]["students"] == 3 and row["metrics"]["capacity"] == 5
                 assert row["metrics"]["active_visitors"] == 1 and row["metrics"]["recorded_visits"] == 2
-                assert [(entry["present"], entry["absent"]) for entry in row["attendance"]] == [(1, 1), (0, 1)]
+                assert [(entry["present"], entry["absent"], entry["pending"]) for entry in row["attendance"]] == [(1, 0, 1), (0, 0, 1)]
                 assert len(row["occupancy"]) == 2 and "profile" not in row
             else:
                 assert row["metrics"]["students"] == row["metrics"]["allocated"] == 1

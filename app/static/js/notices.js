@@ -46,7 +46,7 @@ function control(label, callback) {
 }
 
 function date(value) {
-    return new Date(value).toLocaleString();
+    return HostelUI.dateTime(value);
 }
 
 function clearAi(restore = false) {
@@ -66,6 +66,7 @@ function edit(row) {
     editId = row?.id ?? null;
     byId("notice-editor-heading").textContent = row ? "Edit draft" : "Create draft";
     byId("notice-title").value = row?.title ?? "";
+    byId("notice-audience").value = row?.department_code ?? "";
     byId("notice-language").value = row?.language ?? "en";
     byId("notice-body").value = row?.body ?? "";
     byId("cancel-edit").hidden = !row;
@@ -81,7 +82,7 @@ function card(row) {
     body.lang = row.language;
     const state = row.withdrawn_at ? "Withdrawn " + date(row.withdrawn_at) :
         row.published_at ? "Published " + date(row.published_at) : "Draft saved " + date(row.created_at);
-    const metadata = [languages[row.language], state, row.hostel_code, row.ai_assisted && "AI-assisted"].filter(Boolean).join(" · ");
+    const metadata = [languages[row.language], state, HostelUI.scope(row.hostel_code), HostelUI.scope(row.department_code), row.ai_assisted && "AI-assisted"].filter(Boolean).join(" · ");
     article.append(title, element("p", metadata), body);
     if (row.withdrawn_at) article.append(element("p", "Originally published " + date(row.published_at)));
     if (warden && !row.published_at) {
@@ -126,8 +127,8 @@ if (warden) {
     aiButton.disabled = false;
     byId("notice-ai-manual").addEventListener("click", () => clearAi(true));
     aiButton.addEventListener("click", async () => {
-        const topic = byId("notice-ai-topic").value.trim();
-        const instructions = byId("notice-ai-detail").value.trim();
+        const topic = byId("notice-ai-topic").value.trim() || byId("notice-title").value.trim();
+        const instructions = byId("notice-ai-detail").value.trim() || byId("notice-body").value.trim().slice(0, 4000);
         if (!topic && !instructions) {
             aiStatus.textContent = "Enter a general notice topic or important information, or write the notice manually.";
             return;
@@ -165,12 +166,18 @@ if (warden) {
         }
     });
     byId("cancel-edit").addEventListener("click", () => edit(null));
+    byId("preview-notice").addEventListener("click", () => {
+        byId("notice-preview-title").textContent = byId("notice-title").value || "Untitled notice";
+        byId("notice-preview-body").textContent = byId("notice-body").value;
+        byId("notice-preview-audience").textContent = byId("notice-audience").selectedOptions[0].text;
+        byId("notice-preview").showModal();
+    });
     byId("notice-state").addEventListener("change", reload);
     byId("notice-editor").addEventListener("submit", async event => {
         event.preventDefault();
         const id = editId;
         const data = {title: byId("notice-title").value.trim(), body: byId("notice-body").value.trim(),
-            language: byId("notice-language").value};
+            language: byId("notice-language").value, department_code: byId("notice-audience").value || null};
         if (noticeDraft) {
             if (data.language !== noticeDraft.language) {
                 aiStatus.textContent = "Regenerate for the new language or restore your manual draft.";

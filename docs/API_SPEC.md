@@ -180,7 +180,18 @@ Both AI routes use one server-side Groq service with strict JSON Schema and loca
 
 AI responses are transient suggestions. Signed receipts last 20 minutes and contain no raw text. Complaint and notice receipts prove origin and permit edits, so they can be reused by the same scoped actor until expiry. Every assisted complaint submission still needs explicit approval of the final fields. The solution receipt binds a keyed digest of the complaint snapshot and generated solution. The warden reviews the exact solution before storing it. Notices require a separate approval and publication of the latest persisted revision. Exact dates, times, fees and other details excluded by projection can be entered locally by the reviewer. Manual workflows remain available without a configured AI provider.
 
-## Route count and AISD rationale
+## Final UAT API additions
+
+- `POST /fee-assessments/{assessment_id}/orders` creates a student-owned sandbox order with positive paise and method `demo_upi` or `qr`.
+- `GET /payment-orders/{reference}` gives private order status. `POST /payment-orders/{reference}/actions` supports `authorize`, `cancel`, `expire` and explicit `simulate_decline`. Successful completion is idempotent.
+- `GET /payment-receipts/{payment_id}` returns a demonstration PDF to the owner or hostel-scoped management.
+- `GET /academic-year` returns active years in scope. `PUT /academic-year` accepts `academic_year_start` only for the native assigned warden. Selecting a hostel does not authorize an Admin to write it.
+- `GET /attendance/daily?day=YYYY-MM-DD` uses the institutional date. Scoped recent dates are returned for the date picker. A student receives only their own result, a warden the assigned hostel, an explicitly scoped Administrator the selected hostel, an HOD their department, and a Principal aggregates without names.
+- Attendance creation adds paired aware opening and closing times. Notice editing adds a department audience. Admin password reset requires `administrator_password`. Checkout HTML routes are outside the versioned API count.
+
+The post-UAT total is **51 versioned method-and-path pairs**. The previous catalogue below is historical.
+
+## Historical route count and AISD rationale
 
 **44 method-and-path pairs.** The original 39 (authentication 3, dashboards 1, rooms 5, complaints 6, attendance 7, visitors 3, fees 5, notices 6 and AI 2) plus five account routes. Jinja2 view routes and static assets are outside this JSON API count.
 

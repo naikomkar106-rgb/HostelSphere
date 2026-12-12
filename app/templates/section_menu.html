@@ -1,0 +1,18 @@
+<details class="section-menu">
+  <summary>Menu</summary>
+  <nav aria-label="HostelSphere">
+    <a href="/home">Dashboard</a>
+    {% if identity and identity.role == 'warden' and not identity.admin_scope %}<a href="/warden/students/new">Add Student</a>{% endif %}
+    {% if identity and identity.role == 'warden' %}
+      {% set suffix = ('?hostel=' ~ identity.hostel_code | urlencode) if identity.admin_scope else '' %}
+      <a href="/warden/rooms{{ suffix }}">Rooms</a><a href="/warden/visitors{{ suffix }}">Visitors</a>
+      <a href="/attendance{{ suffix }}">Attendance</a><a href="/fees{{ suffix }}">Fees</a>
+      <a href="/complaints{{ suffix }}">Complaints</a><a href="/notices{{ suffix }}">Notices</a>
+    {% elif identity and identity.role == 'student' %}
+      <a href="/attendance">Attendance</a><a href="/fees">Fees</a><a href="/complaints">Complaints</a><a href="/notices">Notices</a>
+    {% elif identity and identity.role in ('hod','principal') %}
+      <a href="/attendance">Attendance</a><a href="/notices">Notices</a>
+    {% endif %}
+    <a href="/account/password">Change My Password</a>
+  </nav>
+</details>

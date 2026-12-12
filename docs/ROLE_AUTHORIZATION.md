@@ -1,5 +1,7 @@
 # HostelSphere role authorization
 
+Only the assigned warden may update the active academic year. An Admin with a selected hostel cannot. HOD attendance covers only their department, and Principal receives date-based campus aggregates. Payment order access is owner-only. Receipt downloads are scoped to the owner or the authorized hostel manager. Administrator password reset requires re-authentication.
+
 | Role | Accounts | Hostel operations | Dashboard |
 | --- | --- | --- | --- |
 | Student | Change own password | Own allowed records, QR check-in, complaints and simulated payments | Personal |

@@ -1,5 +1,9 @@
 # HostelSphere Agentic Session Configuration Record (ASCR)
 
+## Final UAT session
+
+Codex ran in the Windows AISD workspace with write scope restricted to the working tree and local scratch paths. Runtime checks used the existing virtual environment, a temporary SQLite database, headless Chromium and offline PostgreSQL compilation. Network transport blocked the bounded Groq attempt. No production execution, Git publication or deployment was performed. The QR decoder came from the public upstream repository and its source and license Git blob IDs were verified.
+
 ## 1. Session objective
 
 Establish the project's human-supervised development process, document the approved requirements, and preserve the decisions and session configuration for AISD review.

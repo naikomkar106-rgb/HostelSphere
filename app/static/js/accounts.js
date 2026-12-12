@@ -72,19 +72,26 @@
         });
     }
 
-    function populate(row) {
-        selected = row;
-        byId("selected-account").textContent = "Account " + row.id;
+    function fillEdit(row) {
         const elements = edit.elements;
         for (const key of ["full_name", "email", "role", "hostel_code", "department_code"]) {
             elements[key].value = row[key] ?? "";
         }
         elements.identifier.value = row.usn || row.staff_id;
-        elements.is_active.checked = row.is_active;
         scopes(edit, row.role);
+        byId("edit-dialog-feedback").textContent = "";
+    }
+
+    function populate(row) {
+        selected = row;
+        const description = [row.full_name || "Name unavailable", row.usn || row.staff_id, row.role].join(" · ");
+        byId("selected-account").textContent = description + (row.is_active ? " · Active" : " · Inactive");
+        byId("edit-target").textContent = byId("reset-target").textContent = description;
+        byId("toggle-status").textContent = row.is_active ? "Deactivate Account" : "Activate Account";
+        fillEdit(row);
         editor.hidden = false;
         byId("edit-feedback").textContent = "";
-        elements.full_name.focus();
+        byId("show-edit").focus();
     }
 
     async function listAccounts(append = false) {
@@ -110,7 +117,7 @@
                 const button = document.createElement("button");
                 button.type = "button";
                 button.textContent = [row.full_name || "Name unavailable", row.usn || row.staff_id,
-                    row.email, row.role, row.hostel_code, row.department_code, row.is_active ? "Active" : "Inactive"]
+                    row.role, HostelUI.scope(row.hostel_code), HostelUI.scope(row.department_code), row.is_active ? "Active" : "Inactive"]
                     .filter(Boolean).join(" · ");
                 button.addEventListener("click", () => populate(row));
                 item.append(button);
@@ -125,23 +132,67 @@
     }
 
     if (!filters) return;
-    filters.addEventListener("submit", event => { event.preventDefault(); listAccounts(); });
+    let searchTimer;
+    filters.addEventListener("submit", event => { event.preventDefault(); clearTimeout(searchTimer); listAccounts(); });
+    byId("account-search").addEventListener("input", () => { clearTimeout(searchTimer); requestNumber++; searchTimer = setTimeout(listAccounts, 280); });
+    filters.addEventListener("change", event => { if (event.target.tagName === "SELECT") listAccounts(); });
+    const editDialog = byId("edit-dialog");
+    byId("show-edit").addEventListener("click", async event => {
+        const id = selected.id;
+        const button = event.currentTarget;
+        const feedback = byId("edit-feedback");
+        button.disabled = true;
+        feedback.textContent = "Loading account…";
+        try {
+            // Unfiltered account pages are ordered by ID. Verify the exact row.
+            const result = await request(accountUrl + "?after=" + (id - 1) + "&limit=1");
+            if (selected.id !== id || editor.hidden) return;
+            const row = result.data[0];
+            if (row?.id !== id) throw new Error("Account is no longer available.");
+            populate(row);
+            editDialog.showModal();
+        } catch (error) {
+            if (selected.id === id) feedback.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    });
+    editDialog.addEventListener("close", () => {
+        if (selected) fillEdit(selected);
+    });
+    byId("show-reset").addEventListener("click", () => byId("reset-dialog").showModal());
+    document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => byId(button.dataset.close).close()));
+    byId("reset-dialog").addEventListener("close", () => byId("reset-account").reset());
+    byId("toggle-status").addEventListener("click", async event => {
+        const control = event.currentTarget;
+        if (!selected || !window.confirm(control.textContent + " for " + (selected.usn || selected.staff_id) + "?")) return;
+        control.disabled = true;
+        try {
+            const updated = await request(accountUrl + "/" + selected.id, "PATCH", {is_active: !selected.is_active});
+            await listAccounts(); populate(updated.data); byId("edit-feedback").textContent = "Account updated.";
+        } catch (error) { byId("edit-feedback").textContent = error.message; }
+        finally { control.disabled = false; }
+    });
     more.addEventListener("click", () => listAccounts(true));
     edit.elements.role.addEventListener("change", () => scopes(edit, edit.elements.role.value));
-    bind(edit, "edit-feedback", async body => {
+    bind(edit, "edit-dialog-feedback", async body => {
         for (const key of ["email", "full_name", "hostel_code", "department_code"]) body[key] ||= null;
-        body.is_active = edit.elements.is_active.checked;
         const changes = Object.fromEntries(Object.entries(body).filter(([key, value]) =>
             value !== (key === "identifier" ? selected.usn || selected.staff_id : selected[key])));
         if (!Object.keys(changes).length) return "No changes to save.";
         const result = await request(accountUrl + "/" + selected.id, "PATCH", changes);
+        selected = result.data;
+        editDialog.close();
         await listAccounts();
         populate(result.data);
-        return "Account updated.";
+        byId("edit-feedback").textContent = "Account updated.";
+        return "";
     });
-    bind(byId("reset-account"), "edit-feedback", async body => {
+    bind(byId("reset-account"), "reset-dialog-feedback", async body => {
         await request(accountUrl + "/" + selected.id + "/password", "PUT", body);
-        return "Password reset. Previous sessions have been revoked.";
+        byId("reset-dialog").close();
+        byId("edit-feedback").textContent = "Password reset. Previous sessions have been revoked.";
+        return "";
     });
     listAccounts();
 })();

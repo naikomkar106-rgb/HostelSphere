@@ -7,23 +7,31 @@
   <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/attendance.css') }}">
+  {% include "institution_assets.html" %}
+<script src="/static/vendor/jsQR.js" defer></script>
   <script src="{{ url_for('static', path='js/attendance.js') }}" defer></script>
 </head>
 <body>
-<header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code or identity.department_code or "Campus" }}</span></header>
+<header class="masthead"><a href="/home">HostelSphere</a><span>{{ (identity.hostel_code or identity.department_code) | scope_label or "Campus" }}</span>{% include "section_menu.html" %}</header>
 <main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
-  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code }} · <a href="/home">Change hostel</a></p>{% endif %}
+  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code | scope_label }} · <a href="/home">Change hostel</a></p>{% endif %}
   <h1>Attendance</h1>
   <p id="attendance-feedback" role="status" aria-live="polite"></p>
   {% if identity.role == "warden" %}
   <section class="records-panel">
-    <h2>Start a session</h2>
+    <h2>Schedule attendance</h2>
     <form id="session-form" class="records-controls" method="post">
+      <div><label for="attendance-date">Attendance date (IST)</label><input type="date" id="attendance-date" required></div>
+      {% for phase in ("start", "close") %}<fieldset><legend>{{ "Starting time" if phase == "start" else "Closing time" }} (IST)</legend>
+      <div class="attendance-time"><label for="{{ phase }}-hour">Hour</label><select id="{{ phase }}-hour">{% for hour in range(1,13) %}<option>{{ hour }}</option>{% endfor %}</select>
+      <label for="{{ phase }}-minute">Minute</label><input type="number" id="{{ phase }}-minute" min="0" max="59" value="0" required>
+      <label for="{{ phase }}-meridiem">AM or PM</label><select id="{{ phase }}-meridiem"><option>AM</option><option>PM</option></select></div></fieldset>{% endfor %}
+      <details><summary>Geofence settings</summary>
       <div><label for="latitude">Hostel latitude</label><input type="number" id="latitude" name="latitude" min="-90" max="90" step="any" placeholder="Use last saved if blank"></div>
       <div><label for="longitude">Hostel longitude</label><input type="number" id="longitude" name="longitude" min="-180" max="180" step="any" placeholder="Use last saved if blank"></div>
       <div><label for="radius">Radius (m)</label><input type="number" id="radius" name="geofence_radius_m" min="1" max="10000" value="100" required></div>
-      <div><label for="duration">Minutes</label><input type="number" id="duration" name="duration_minutes" min="1" max="1440" value="15" required></div>
-      <button type="submit" data-enable disabled>Start session</button>
+      </details>
+      <button type="submit" data-enable disabled>Start Attendance</button>
     </form>
   </section>
   {% endif %}
@@ -33,16 +41,17 @@
     <div class="records-controls">
       <div><label for="session-select">Attendance session</label><select id="session-select" disabled></select></div>
       <button type="button" id="refresh-sessions" data-enable disabled>Refresh sessions</button>
-      {% if identity.role == "warden" %}<button type="button" id="close-session" disabled>Close session</button>{% endif %}
+      {% if identity.role == "warden" %}<button type="button" id="close-session" disabled>Close Attendance</button>{% endif %}
     </div>
     <p id="session-countdown"></p>
     {% if identity.role == "warden" %}
     <div class="attendance-columns">
       <section>
-        <h3>Session QR</h3>
+        <h3>Common hostel QR</h3>
         <img id="attendance-qr" alt="Attendance session QR code" hidden>
         <p id="qr-countdown" role="status"></p>
-        <details id="qr-manual" hidden><summary>QR text for manual entry</summary><code id="qr-text"></code></details>
+        <button type="button" id="full-qr" hidden>Full-screen QR</button>
+        <dialog id="qr-dialog"><form method="dialog"><button>Close QR</button></form><img id="large-qr" alt="Common hostel QR"></dialog>
       </section>
       <section>
         <h3>Supervised fallback</h3>
@@ -58,10 +67,11 @@
     </div>
     <dl class="attendance-stats">
       <div><dt>Present</dt><dd id="present-count">—</dd></div>
-      <div><dt>Absent</dt><dd id="absent-count">—</dd></div>
+      <div><dt id="missing-label">Pending</dt><dd id="absent-count">—</dd></div>
+      <div><dt>Eligible</dt><dd id="eligible-count">—</dd></div><div><dt>Attendance</dt><dd id="attendance-percent">—</dd></div>
     </dl>
     <table class="attendance-roster" aria-label="Student attendance roster">
-      <thead><tr><th scope="col">USN</th><th scope="col">Name</th><th scope="col">Status</th></tr></thead>
+      <thead><tr><th scope="col">USN</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Recorded time</th></tr></thead>
       <tbody id="attendance-roster"></tbody>
     </table>
     {% else %}
@@ -70,16 +80,18 @@
       <button type="button" id="stop-scan" hidden>Stop camera</button>
     </div>
     <video id="attendance-camera" autoplay muted playsinline hidden></video>
-    <form id="qr-checkin" method="post">
-      <label for="scan-token">QR text</label>
-      <textarea id="scan-token" maxlength="2048" rows="2" required></textarea>
+    <form id="qr-checkin" method="post" hidden>
+      <input type="hidden" id="scan-token">
+      <p id="scan-ready" hidden>QR scanned. Confirm using your location.</p>
       <p>Your browser will ask for your location once when you submit.</p>
       <button type="submit" id="submit-location" disabled>Use location and mark attendance</button>
     </form>
-    <p>Camera or location unavailable? Ask your warden to record a supervised password check-in.</p>
+    <p>Scan the common QR with your phone camera. Ask your warden for a supervised check-in if camera or location access is unavailable.</p>
+    <dialog id="attendance-success"><span class="result-check" aria-hidden="true">✓</span><h2>Attendance Successful</h2><p id="attendance-success-details"></p><p>Present</p><a class="action-link" href="/home">Back to Dashboard</a><form method="dialog"><button>View attendance history</button></form></dialog>
     {% endif %}
   </section>
   {% endif %}
+  {% if identity.role in ("hod", "principal", "student") %}{% include "attendance_daily.html" %}{% endif %}
   <section class="records-panel">
     <h2>{{ "My attendance history" if identity.role == "student" else "Attendance history" }}</h2>
     <button type="button" id="refresh-history" data-enable disabled>Refresh history</button>

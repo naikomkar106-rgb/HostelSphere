@@ -34,8 +34,9 @@ def require_demo_settings(settings: Settings) -> None:
     database_path = Path(settings.database.database).resolve()
     if database_path.drive.startswith(("\\\\", "//")) or str(database_path).startswith("//"):
         raise ValueError("Demo seeding does not support network paths.")
-    if DEMO_HOSTEL not in settings.hostels or DEMO_DEPARTMENT not in settings.departments:
-        raise ValueError("Demo seeding requires the synthetic hostel and department codes.")
+    if not ({"ANUJ-BOYS"} <= settings.hostels and "CSE" in settings.departments
+            or DEMO_HOSTEL in settings.hostels and DEMO_DEPARTMENT in settings.departments):
+        raise ValueError("Demo seeding requires the configured local sample scopes.")
 
 
 def seed_demo(settings: Settings, password: str) -> int:
@@ -51,7 +52,13 @@ def seed_demo(settings: Settings, password: str) -> int:
         with factory.begin() as session:
             # SQLite's default driver starts no transaction for the initial SELECT.
             session.connection().exec_driver_sql("BEGIN IMMEDIATE")
-            for attributes in DEMO_ACCOUNTS:
+            for fixture in DEMO_ACCOUNTS:
+                attributes = fixture.copy()
+                if "ANUJ-BOYS" in settings.hostels and "CSE" in settings.departments:
+                    if "hostel_code" in attributes:
+                        attributes["hostel_code"] = "ANUJ-BOYS"
+                    if "department_code" in attributes:
+                        attributes["department_code"] = "CSE"
                 identifier_field = "usn" if "usn" in attributes else "staff_id"
                 existing = session.scalar(
                     select(UserAccount).where(

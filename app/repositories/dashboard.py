@@ -1,6 +1,6 @@
 """Read-only aggregations for scoped dashboards."""
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.core.room_layout import ROOM_POSITIONS, SHARING_CAPACITIES
@@ -44,7 +44,8 @@ class DashboardRecords:
 
     def profile(self):
         return self.session.execute(select(
-            UserAccount.full_name, UserAccount.usn, Room.id.label("room_id"), Room.room_number,
+            UserAccount.full_name, UserAccount.usn, UserAccount.preferred_room_type, UserAccount.confirmed_room_type,
+            Room.id.label("room_id"), Room.room_number,
             Room.room_type, Room.capacity,
         ).outerjoin(Room, and_(Room.id == UserAccount.room_id, Room.hostel_code == UserAccount.hostel_code))
             .where(UserAccount.id == self.actor.id)).one()
@@ -125,10 +126,17 @@ class DashboardRecords:
         total, active = self.session.execute(query).one()
         return {"recorded_visits": total, "active_visitors": active}
 
+    def departments(self):
+        return dict(self.session.execute(select(UserAccount.department_code, func.count())
+                    .where(UserAccount.id.in_(self.subjects())).group_by(UserAccount.department_code)).all())
+
     def notices(self):
-        query = select(Notice.id, Notice.title, Notice.language, Notice.published_at, Notice.withdrawn_at).where(
-            Notice.hostel_code == self.actor.hostel_code,
-        )
-        if self.actor.role == "student":
+        query = select(Notice.id, Notice.title, Notice.language, Notice.published_at, Notice.withdrawn_at)
+        if self.actor.hostel_code:
+            query = query.where(Notice.hostel_code == self.actor.hostel_code)
+        if self.actor.role in {"principal", "admin"}:
             query = query.where(Notice.published_at.is_not(None), Notice.withdrawn_at.is_(None))
+        if self.actor.role == "student":
+            query = query.where(Notice.published_at.is_not(None), Notice.withdrawn_at.is_(None),
+                                or_(Notice.department_code.is_(None), Notice.department_code == self.actor.department_code))
         return [dict(row) for row in self.session.execute(query.order_by(Notice.id.desc()).limit(5)).mappings()]

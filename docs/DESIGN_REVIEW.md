@@ -15,6 +15,10 @@
 | SQLite and Supabase PostgreSQL | The documentation defines FK enforcement, portable types and transaction strategies for allocation, assessments, payments, reopening and checkout. These are design claims awaiting runtime verification. |
 | Render readiness | Render and Supabase are deployment targets. Production configuration, migrations, runtime health and smoke checks belong to Phase 7. |
 
+## Final UAT review
+
+The additive release preserves account and ledger rows. The deployed readiness gate requires a compatibility-only release before schema expansion. The payment engine locks order and assessment writes. Date-based attendance keeps existing sessions and correction history. Shared UI assets support mobile navigation and checkout. The local suite and Chromium verify the new workflows. Live PostgreSQL and physical-device acceptance remain separate release checks.
+
 ## Administrator and onboarding review
 
 The operator bootstrap, Admin account operations and warden registration use existing login protection and audited account transactions. The service protects historic room and hostel references and checks the version of the writer's session inside the transaction. The Admin dashboard uses live query-backed account and operations totals. Explicit hostel selection keeps operational resource IDs scoped, and separate protections remain on student-only endpoints. There are seven tables and 44 versioned operations. SQLite migration preservation and offline PostgreSQL compilation are tested. Live PostgreSQL, the hosted health check, rollout ordering and operator provisioning retain a human release gate. See [account rollout](DEPLOYMENT.md#account-management-rollout) and the [verification report](../testing_evidence/REPORT.md).

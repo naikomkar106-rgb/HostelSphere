@@ -15,6 +15,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.auth_security import LoginRateLimiter, SessionSecurity
 from app.core.config import get_settings
 from app.core.database import SCHEMA_REVISION, build_engine, build_session_factory
+from app.routers.academic_year import api as academic_year_api
+from app.services.academic_year import AcademicYearService
+from app.routers.payments import api as payment_api, pages as payment_pages
+from app.services.payments import PaymentService
 from app.routers.accounts import api as account_api, pages as account_pages
 from app.routers.ai import api as ai_api
 from app.routers.attendance import api as attendance_api, pages as attendance_pages
@@ -51,6 +55,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     key = settings.jwt_secret.get_secret_value().encode("utf-8") if settings.jwt_secret else token_bytes(32)
     application.state.session_security = SessionSecurity(key)
     application.state.auth_origin = origin
+    application.state.public_origin = settings.auth_public_origin.rstrip('/') if settings.auth_public_origin else None
     application.state.secure_session_cookie = production
     application.state.login_limiter = LoginRateLimiter()
     engine = build_engine(settings)
@@ -68,6 +73,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.attendance = AttendanceService(application.state.session_factory, key)
         application.state.dashboard = DashboardService(application.state.session_factory, settings.hostels)
         application.state.fees = FeeService(application.state.session_factory, key)
+        application.state.academic_year = AcademicYearService(application.state.session_factory, key, settings.hostels)
+        application.state.payments = PaymentService(application.state.session_factory, key, application.state.public_origin)
         application.state.notices = NoticeService(application.state.session_factory, key)
         application.state.ai = AiAssistance(AiGenerationService(settings.groq_api_key, settings.groq_model),
                                             DraftReceipts(key))
@@ -115,6 +122,9 @@ def create_app() -> FastAPI:
     application.add_api_route("/healthz", health, methods=["GET"], include_in_schema=False)
     application.include_router(api)
     application.include_router(account_api)
+    application.include_router(payment_api)
+    application.include_router(academic_year_api)
+    application.include_router(payment_pages)
     application.include_router(account_pages)
     application.include_router(room_api)
     application.include_router(room_pages)

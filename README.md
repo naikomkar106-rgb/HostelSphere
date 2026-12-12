@@ -1,6 +1,8 @@
 # HostelSphere
 
-HostelSphere is a FastAPI and Jinja2 hostel management system with seven domain tables, including account audit history. It supports local SQLite and PostgreSQL through Alembic. The Admin release is prepared for review ahead of hosted migration.
+The final UAT release adds scheduled attendance, active academic years, responsive role pages, targeted notices and HostelSphere Pay. Demo UPI and QR checkout both use the existing ledger, and all receipts are demonstrations. Follow the [staged Render runbook](docs/DEPLOYMENT.md#final-uat-release-on-render) before pushing or mapping hosted records. Attendance decodes camera frames locally using the vendored jsQR distribution. The upstream Git blob is `99ea9df26907009e5553233ffe03c529c1521739`. The license is included. [jsQR upstream](https://github.com/cozmo/jsQR)
+
+HostelSphere is a FastAPI and Jinja2 hostel management system with nine domain tables, including account audit history and durable sandbox orders. It supports local SQLite and PostgreSQL through Alembic. The Admin release is prepared for review ahead of hosted migration.
 
 ## Local setup after approval
 
@@ -17,6 +19,8 @@ Copy-Item .env.example .env
 With no environment file the development database defaults to a relative SQLite file. Schema creation is an explicit migration. The application does not seed, migrate or connect to a database at startup. Alembic owns the schema and its own revision bookkeeping table.
 
 Set `ENABLE_DEMO_SEED=true` only for a migrated local SQLite copy. Run `python -m app.seed_demo` using the virtual environment and enter an operator-chosen password at the hidden prompt. The same password is used for the four synthetic accounts in that run, with independent bcrypt salts. Repeated runs preserve existing hashes and account assignments. The student is intentionally unallocated. Use a disposable database for local verification. The initial revision's downgrade refuses a populated schema.
+
+Install Node.js and make `node` available on `PATH` for simulated PDF receipts and their tests. Receipt shaping is local. The [receipt assets](app/core/receipt_assets/README.md) include the licensed fonts and HarfBuzz bundle. The Render build checks all three bundled fonts before the service starts.
 
 After approval, run `python -m pytest` using the virtual environment. The prepared suite uses temporary SQLite files and produces PostgreSQL migration SQL in memory. It opens no PostgreSQL connection.
 

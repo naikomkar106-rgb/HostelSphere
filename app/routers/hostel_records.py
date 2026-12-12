@@ -162,7 +162,8 @@ def checkout_visit(visit_id: ResourceId, request: Request, session: Warden, payl
 def render_page(request, template, roles, *, headers=PAGE_HEADERS, require_hostel=True, allow_admin_scope=True):
     session = authenticate_request(request)
     if session is None:
-        return RedirectResponse("/login", status_code=303, headers=PRIVATE)
+        return RedirectResponse("/login?next=/attendance" if template == "attendance.html" else "/login",
+                                status_code=303, headers=PRIVATE)
     if not allow_admin_scope and session.identity.role not in roles:
         raise AuthProblem(403, "ROLE_FORBIDDEN", "Access denied.")
     session = scoped_session(request, session, roles)
@@ -172,7 +173,9 @@ def render_page(request, template, roles, *, headers=PAGE_HEADERS, require_hoste
     return templates.TemplateResponse(
         request, template, context={"identity": session.identity, "csrf_token": csrf,
                                     "hostels": sorted(request.app.state.hostels),
-                                    "departments": sorted(request.app.state.departments)}, headers=headers,
+                                    "departments": sorted(request.app.state.departments),
+                                    "active_year": request.app.state.academic_year.read(session.identity).get(session.identity.hostel_code)
+                                    if template == "fees.html" else None}, headers=headers,
     )
 
 

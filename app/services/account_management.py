@@ -6,6 +6,7 @@ import unicodedata
 import bcrypt
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from app.core.auth_security import LoginRateLimiter
 from app.models import UserAccount
 from app.repositories.account_management import AccountManagementRecords
 from app.services.hostel_operations import OperationProblem
@@ -68,6 +69,7 @@ class AccountManagement:
         self.sessions = sessions
         self.hostels = hostels
         self.departments = departments
+        self.password_attempts = LoginRateLimiter()
 
     def _fields(self, *, role, identifier, full_name, email, hostel_code, department_code, validate_identifier=True):
         if validate_identifier:
@@ -179,12 +181,16 @@ class AccountManagement:
             raise OperationProblem(404, "ACCOUNT_NOT_FOUND", "Account not found.")
         return target
 
-    def change_password(self, identity, target_id, password, confirmation, *, current=None):
+    def change_password(self, identity, target_id, password, confirmation, *, current=None, administrator=None):
+        if self.password_attempts.retry_after(str(identity.id)) is not None:
+            raise OperationProblem(429, "PASSWORD_RATE_LIMITED", "Too many password attempts. Try again shortly.")
         digest = hash_password(password, confirmation)
 
         def operation(records):
             actor = self._actor(records, identity, {"admin"} if current is None else {identity.role})
             target = self._target(records, target_id)
+            if current is None and (administrator is None or not check_password(administrator, actor.password_hash)):
+                raise OperationProblem(403, "PASSWORD_VERIFICATION_FAILED", "Administrator password verification failed.")
             if current is not None and (actor.id != target.id or not check_password(current, target.password_hash)):
                 raise OperationProblem(403, "PASSWORD_VERIFICATION_FAILED", "The current password is incorrect.")
             target.password_hash = digest

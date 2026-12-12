@@ -8,7 +8,7 @@
     const year = document.getElementById("dashboard-year");
     const money = new Intl.NumberFormat("en-IN", {style: "currency", currency: "INR"});
     const currency = paise => money.format(paise / 100);
-    const date = value => new Date(value).toLocaleString();
+    const date = value => HostelUI.dateTime(value);
     const element = (tag, text = "") => {
         const node = document.createElement(tag);
         node.textContent = text;
@@ -82,6 +82,8 @@
             } else {
                 profile.append(element("p", "You have no allocated room."));
             }
+            profile.append(element("p", "Room preference: " + (data.profile.preferred_room_type?.replace("_", " ") || "Not set") +
+                " · " + (data.profile.confirmed_room_type ? "Bathroom type confirmed" : "Awaiting confirmation")));
             cards(panel("My attendance"), [["Effective present records", metrics.present_records]]);
         } else {
             cards(panel(["principal", "admin"].includes(data.role) ? "Campus overview" : "Student overview"),
@@ -94,18 +96,21 @@
             const columns = ["Hostel", "Active students", "Allocated", "Unallocated"];
             if (!hod) columns.push("Configured", "Capacity", "Occupied", "Available");
             table(allocation, columns, data.occupancy.map(row => {
-                const values = [row.hostel_code, row.students, row.allocated, row.unallocated];
+                const values = [HostelUI.scope(row.hostel_code), row.students, row.allocated, row.unallocated];
                 if (!hod) values.push(row.configured_rooms, row.capacity, row.occupied, row.available_beds);
                 return values;
             }), "No hostel students are in scope.");
-            table(panel("Attendance by session"), ["Hostel", "Session", "Opened", "Status", "Present", "Absent"],
-                data.attendance.map(row => [row.hostel_code, "#" + row.session_id, date(row.opened_at),
-                    row.active ? "Open" : "Closed", row.present, row.absent]), "No attendance session is available.");
+            if (!hod) table(panel("Attendance by session"), ["Hostel", "Session", "Opened", "Status", "Present", "Pending / absent"],
+                data.attendance.map(row => [HostelUI.scope(row.hostel_code), "#" + row.session_id, date(row.opened_at),
+                    row.active ? "Open" : "Closed", row.present, row.active ? row.pending + " pending" : row.absent + " absent"]), "No attendance session is available.");
             if (!hod) cards(panel("Visitors"), [["Active visitors", metrics.active_visitors], ["Recorded visits", metrics.recorded_visits]]);
         }
-        cards(panel("Complaints"), [["Submitted", metrics.submitted], ["Acknowledged", metrics.acknowledged],
+        if (data.departments) table(panel("Department overview"), ["Department", "Active hostel students"],
+            Object.entries(data.departments).map(([code, total]) => [HostelUI.scope(code), total]), "No student departments yet.");
+        cards(panel("Complaints"), [["Active", metrics.submitted + metrics.acknowledged + metrics.in_progress + metrics.reopened],
+            ["Submitted", metrics.submitted], ["Acknowledged", metrics.acknowledged],
             ["In progress", metrics.in_progress], ["Resolved", metrics.resolved], ["Reopened", metrics.reopened]]);
-        const fees = panel("Hostel fees · academic year starting " + data.academic_year_start);
+        const fees = panel("Hostel fees · " + data.academic_year_start + "–" + (data.academic_year_start + 1));
         if (!data.fees.assessment_count) fees.append(element("p", "No fee assessments for this academic year."));
         cards(fees, [["Assessed", currency(data.fees.assessed_paise)], ["Paid", currency(data.fees.paid_paise)],
             ["Outstanding", currency(data.fees.outstanding_paise)]]);
@@ -141,6 +146,31 @@
     form.addEventListener("submit", event => {
         event.preventDefault();
         load();
+    });
+    const yearForm = document.querySelector("#year-change");
+    const yearStatus = document.querySelector("#active-years");
+    function showYears(data) {
+        yearStatus.textContent = Object.entries(data).map(([hostel, start]) =>
+            HostelUI.scope(hostel) + " · " + start + "–" + (start + 1)).join(" / ") || "No hostel in this scope.";
+    }
+    fetch("/api/v1/academic-year").then(response => {
+        if (!response.ok) throw new Error();
+        return response.json();
+    }).then(body => showYears(body.data)).catch(() => { yearStatus.textContent = "Academic year unavailable."; });
+    yearForm?.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!window.confirm("Change the active year? Historical hostel records will stay as they are.")) return;
+        const control = yearForm.querySelector("button");
+        control.disabled = true;
+        try {
+            const response = await fetch("/api/v1/academic-year", {method: "PUT",
+                headers: {"Content-Type": "application/json", "X-CSRF-Token": dashboard.dataset.csrf},
+                body: JSON.stringify({academic_year_start: Number(document.querySelector("#year-start").value)})});
+            const body = await response.json();
+            if (!response.ok) throw new Error(body.error?.message || "The year was not changed.");
+            showYears(body.data); year.value = ""; load();
+        } catch (error) { yearStatus.textContent = error.message; }
+        finally { control.disabled = false; }
     });
     load();
 })();

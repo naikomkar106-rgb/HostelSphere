@@ -1,5 +1,13 @@
 # Review Records
 
+## Final independent release QA
+
+Release classification: NOT READY. The local candidate passed its full regression and standard browser suites. Remote main was still compatibility commit 06151fd. Hosted public HTTPS and Groq live preflight were transport-blocked, and no authorized private production database connection was available. No hosted write, migration, publish, deployment or commit action was performed. The isolated schema was 0006 with nine domain tables, 51 versioned operations and zero SQLite foreign-key violations. [Consolidated QA report](../testing_evidence/final_qa/FINAL_QA_REPORT.md).
+
+## Final UAT review gate
+
+The current release addresses manual UAT findings in the deployed role pages. ADR-006 records the checkout, attendance, scope and academic-year decisions. Migration 0006 is additive. Production remains operator-controlled and requires a verified backup, compatibility health release, an approved row mapping, audited migration and a coordinated automatic deploy. Access to existing user accounts, external deployment and unmasked real student records was outside local testing. Final results were 240 regression passes, 16 browser passes, zero Bandit findings and a passed SQLite upgrade of populated fixtures. The checkout readiness race was verified by the final full browser rerun. Browser, regression and security evidence are summarized in the [verification report](../testing_evidence/REPORT.md).
+
 ## Administrator account management — release review
 
 The developer reported the existing Render/Supabase deployment at revision 0004 without onboarding and authorized account management. ADR-005 documents this scope change. Added release deliverables include the operator bootstrap, explicit Admin hostel selection, account version checks, and a credential-free audit trail. The previous verified baseline remains separately attributed to the developer. The developer's new production review and rollout authorization are pending.
@@ -103,3 +111,8 @@ Final agent regression evidence for this review is 184 pytest passes in 41.84 se
 ## Groq Cloud and deployment readiness review
 
 The human-approved provider decision is documented in [ADR-004](../docs/adr/ADR-004-ai-provider-selection.md). Gemini stopped being an active provider and its failure evidence was preserved. Agent verification recorded 192 regression passes and ten browser passes. The optional live key, Bandit execution and an authorized live PostgreSQL/Render verification remain pending. The deployment package and runbook are prepared for developer review.
+
+
+## Final QA correction review
+
+Agent verification resolved the three scoped defects. The complete regression suite passed 249 tests in 62.57 seconds. Four affected browser workflows passed in 18.53 seconds, including independent laptop/phone checkout contexts. Bandit reported no findings, no scanner errors and no exclusions. Dependency integrity and the secret scan passed. The operator's successful backup/restore, local PostgreSQL 0006 migration and 12-field mapping rehearsal are separately human-reported. The correction retest used disposable SQLite and synthetic records. The retained SQLite SHA-256 was unchanged. No production database, Render deploy, Git index or remote was changed. Hosted verification and physical-device checks remain pending. No additional migration is required for the corrections. The complete UAT release still requires the reviewed migration and scope mapping at revision 0006.

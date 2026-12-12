@@ -38,7 +38,7 @@ function element(tag, value) {
 }
 
 function timestamp(value) {
-    return value ? new Date(value).toLocaleString() : "—";
+    return value ? HostelUI.dateTime(value) : "—";
 }
 
 function action(label, change) {
@@ -82,7 +82,7 @@ function reasonForm(label, callback, correctTime = false) {
         event.preventDefault();
         button.disabled = true;
         try {
-            await callback(reason.value.trim(), time ? new Date(time.value).toISOString() : undefined);
+            await callback(reason.value.trim(), time ? new Date(time.value + "+05:30").toISOString() : undefined);
         } catch (error) {
             feedback.textContent = error.message;
         } finally {

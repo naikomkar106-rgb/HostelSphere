@@ -1,5 +1,9 @@
 # Prompt Records
 
+## Final UAT correction batch
+
+The developer authorized a consolidated implementation for responsive role workflows, canonical hostels and departments, academic year, dated attendance, notice prompts, account search, and a persistent simulated QR checkout. The developer reported five active production accounts and revision 0005. The current conversation contains the detailed acceptance criteria. Production migration, configuration changes, commit and push are outside agent execution.
+
 ## Administrator and user management authorization
 
 The developer reported the hosted app has no provisioned accounts after deploying revision `0004_attendance_settings`. The current conversation records authorization for the fifth role, administrator account management, scoped warden student registration, email login, session revocation, operator bootstrap, forward migration, isolated verification and deployment documentation. Email integrations remain excluded. The developer prohibited push, Render deployment, hosted migration and modification of retained databases. Reported pre-change baseline: 192 regression cases, 10 Chromium workflows and 10 live Groq checks. The detailed source is the current developer message headed “Administrator Role and User Account Management.”
@@ -3084,3 +3088,8 @@ Provide a consolidated report containing:
 
 Stop for developer review.
 ````
+
+
+## Final QA Defect Corrections
+
+Developer-authorized scope is the three confirmed QA defects. The prompt directed, “Cancel must discard every unsaved modification,” “Reopening must display the latest persisted account details,” “Implement proper Unicode PDF rendering,” and “Fix the responsive layout using shared CSS where appropriate.” It required the targeted tests, a single complete pytest run, affected browser workflows including cross-device payment, Bandit, dependency and secret checks, and safe rollout preparation. The developer explicitly barred commits, pushes, deployments and automatic production data changes. Operator reported backup/restore, local PostgreSQL revision 0006 and a 12-field mapping rehearsal succeeded. No new production execution was authorized.

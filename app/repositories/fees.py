@@ -1,6 +1,6 @@
 """Queries for immutable annual assessments and simulated payment records."""
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app.models import FeeLedger as Fee, UserAccount
 from app.repositories.hostel_records import HostelRecords
@@ -64,6 +64,19 @@ class FeeRecords(HostelRecords):
         if before is not None:
             query = query.where(UserAccount.id < before)
         return self.session.execute(query.order_by(UserAccount.id.desc()).limit(limit)).all()
+
+    def student_counts(self, hostel, year):
+        totals = self.payments_total()
+        paid = func.coalesce(totals.c.paid, 0)
+        status = case((Fee.id.is_(None), "unassessed"), (paid == 0, "unpaid"),
+                      (paid < Fee.amount_paise, "partial"), else_="paid")
+        rows = self.session.execute(select(status, func.count()).select_from(UserAccount)
+            .outerjoin(Fee, and_(Fee.student_id == UserAccount.id, Fee.hostel_code == hostel,
+                                Fee.academic_year_start == year, Fee.entry_kind == "assessment"))
+            .outerjoin(totals, totals.c.parent_id == Fee.id)
+            .where(UserAccount.role == "student", UserAccount.hostel_code == hostel,
+                   UserAccount.is_active.is_(True)).group_by(status))
+        return dict.fromkeys(("unassessed", "unpaid", "partial", "paid"), 0) | dict(rows.all())
 
     def summary(self, hostel, year):
         totals = self.payments_total()

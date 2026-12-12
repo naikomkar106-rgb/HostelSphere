@@ -1,5 +1,9 @@
 # Debugging Records
 
+## Final UAT findings and correction
+
+The old fee QR encoded a simulation label and the browser held a signed intent, so no second device could open or observe checkout. The old notice editor sent only its separate AI fields, and the fixed topic vocabulary missed valid rules, attendance, holiday, fee and inspection language. Attendance only created sessions relative to the server's current time, and the roster labelled open-session non-check-ins as absent. Corrections retain fixed-topic projection, replace browser-only checkout with durable state, and add scheduled attendance and distinct pending status. A new receipt test exposed inconsistent clocks between the injected checkout service and ledger creation. The payment row now uses the same service clock as checkout. The legacy fee contract test was updated for the new additive student-count field. A later Chromium run timed out waiting for checkout authorization. Its screenshot still showed the first checkout screen after Playwright clicked Pay Now. The server-rendered button was actionable before the deferred JavaScript registered listeners. Checkout controls are now disabled until handlers are attached. The failed browser report and screenshot are retained.
+
 ## Post-deployment onboarding gap and verification findings
 
 The developer reported a working production deployment without provisioned user accounts. The old role constraint and the lack of self-service or authorized operator onboarding explained the gap. This is a scope/specification discovery, not a previously failed runtime test. Administrator and onboarding functionality was subsequently authorized by the developer and documented in ADR-005.
@@ -152,3 +156,8 @@ The corrected regression suite passed 186 in 52.35 seconds, with 184 prior cases
 ## Gemini investigation ended by human decision
 
 The human directed the project to stop Gemini debugging and approved Groq Cloud as the active provider. The historical evidence includes a successful direct greeting and subsequent application-style HTTP 400 INVALID_ARGUMENT. The remaining incompatibility was never attributed to a specific provider setting. This investigation is closed by provider replacement. The previous reports remain available, and both legacy verification commands are retired without network activity.
+
+
+## Final QA corrections, QA-001 through QA-003
+
+The original final QA evidence identified three issues. QA-001 reopened an existing dialog with the unsaved DOM values still present. QA-002 drew WinAnsi text after CP1252 substitution despite retaining the original in extraction metadata. QA-003 inherited end alignment from the controls' wrapping flex layout. All three locally reproduced findings were corrected and passed the targeted browser retest. The independent PDF extraction and Windows rendering checks also passed. Hosted retesting remains pending. The issue IDs refer to the original QA report.

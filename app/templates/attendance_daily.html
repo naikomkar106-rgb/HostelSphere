@@ -1,0 +1,9 @@
+<section class="dashboard-panel records-panel" id="daily-attendance" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+  <h2>{{ "Today's attendance" if identity.role == 'student' else "Attendance by date" }}</h2>
+  {% if identity.role != 'student' %}
+  <div class="records-controls"><label for="daily-date">Attendance date (IST)</label><input type="date" id="daily-date" list="attendance-dates"><datalist id="attendance-dates"></datalist></div>
+  {% endif %}
+  <p id="daily-summary" role="status" aria-live="polite">Loading attendance…</p>
+  <div id="daily-groups"></div>
+</section>
+<script src="/static/js/attendance_daily.js" defer></script>

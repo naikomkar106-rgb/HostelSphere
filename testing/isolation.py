@@ -24,7 +24,7 @@ from app.core.database import build_engine, build_session_factory
 from app.models import UserAccount
 
 ROOT = Path(__file__).resolve().parents[1]
-EVIDENCE = ROOT / "testing_evidence"
+EVIDENCE = Path(os.environ.get("HOSTELSPHERE_TEST_EVIDENCE", ROOT / "testing_evidence")).resolve()
 ROLES = {
     "student": ("usn", "BROWSER-STUDENT-A", "student", "DEMO-HOSTEL", "DEMO-DEPT", "Sample Resident A"),
     "second": ("usn", "BROWSER-STUDENT-B", "student", "DEMO-HOSTEL", "DEMO-DEPT", "Sample Resident B"),
@@ -59,15 +59,17 @@ def dotenv_ignore_verified():
 
 
 @contextmanager
-def isolated_database(origin, *, key="", model=DEFAULT_GROQ_MODEL):
+def isolated_database(origin, *, key="", model=DEFAULT_GROQ_MODEL, profiles=None, scope_codes=None):
+    profiles = ROLES if profiles is None else profiles
+    hostels, departments = scope_codes or ("DEMO-HOSTEL,OTHER-HOSTEL", "DEMO-DEPT")
     EVIDENCE.mkdir(exist_ok=True)
     before = retained_digest()
     with TemporaryDirectory(dir=EVIDENCE, prefix=".isolated-db-") as temp:
         db = Path(temp) / "browser.db"
         overrides = {
             "APP_ENV": "test", "DATABASE_URL": "sqlite:///" + db.as_posix(),
-            "ENABLE_DEMO_SEED": "false", "HOSTEL_CODES": "DEMO-HOSTEL,OTHER-HOSTEL",
-            "DEPARTMENT_CODES": "DEMO-DEPT", "JWT_SECRET": token_urlsafe(48),
+            "ENABLE_DEMO_SEED": "false", "HOSTEL_CODES": hostels,
+            "DEPARTMENT_CODES": departments, "JWT_SECRET": token_urlsafe(48),
             "AUTH_PUBLIC_ORIGIN": origin, "GROQ_API_KEY": key, "GROQ_MODEL": model,
         }
         prior = {name: os.environ.get(name) for name in overrides}
@@ -84,12 +86,12 @@ def isolated_database(origin, *, key="", model=DEFAULT_GROQ_MODEL):
             password = token_urlsafe(24)
             password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=4)).decode()
             with sessions.begin() as session:
-                for kind, identifier, role, hostel, department, name in ROLES.values():
+                for kind, identifier, role, hostel, department, name in profiles.values():
                     session.add(UserAccount(**{"usn" if kind == "usn" else "staff_id": identifier}, role=role, full_name=name, hostel_code=hostel,
                                             department_code=department, password_hash=password_hash))
             with sessions() as session:
                 users = {kind: session.scalar(select(UserAccount.id).where(
-                    getattr(UserAccount, "usn" if actor[0] == "usn" else "staff_id") == actor[1])) for kind, actor in ROLES.items()}
+                    getattr(UserAccount, "usn" if actor[0] == "usn" else "staff_id") == actor[1])) for kind, actor in profiles.items()}
             with engine.connect() as conn:
                 revision = conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
                 assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
@@ -109,12 +111,12 @@ def isolated_database(origin, *, key="", model=DEFAULT_GROQ_MODEL):
 
 
 @contextmanager
-def isolated_server():
+def isolated_server(**database_options):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
         origin = f"http://127.0.0.1:{port}"
-        with isolated_database(origin) as fixture:
+        with isolated_database(origin, **database_options) as fixture:
             from app.main import create_app
 
             server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=port,

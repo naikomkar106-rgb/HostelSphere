@@ -6,7 +6,8 @@
   <title>{{ identity.role | upper if identity.role == 'hod' else identity.role | capitalize }} | HostelSphere</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
-  <script src="{{ url_for('static', path='js/auth.js') }}" defer></script>
+  {% include "institution_assets.html" %}
+<script src="{{ url_for('static', path='js/auth.js') }}" defer></script>
   <script src="{{ url_for('static', path='js/dashboard.js') }}" defer></script>
 </head>
 <body>
@@ -14,7 +15,8 @@
   <div class="dashboard-layout">
     <aside class="dashboard-sidebar">
       <header class="dashboard-brand"><a href="/home">HostelSphere</a><small>KLE Technological University</small></header>
-      <nav class="dashboard-nav" aria-label="HostelSphere">
+      <button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="role-navigation">Menu</button>
+      <nav id="role-navigation" class="dashboard-nav" aria-label="HostelSphere">
         <a href="/home" aria-current="page">Dashboard</a>
         {% if identity.role == 'admin' %}<a href="/admin/users">User Management</a>{% endif %}
         {% if identity.role == 'warden' %}<a href="/warden/students/new">Add Student</a><a href="{{ url_for('warden_rooms') }}">Manage hostel rooms</a>{% endif %}
@@ -23,20 +25,20 @@
         {% if identity.role == 'warden' %}<a href="{{ url_for('visitors_page') }}">Visitors</a>{% endif %}
         {% if identity.role in ('student', 'warden') %}<a href="{{ url_for('fee_page') }}">Hostel fees</a>{% endif %}
         {% if identity.role != 'admin' %}<a href="{{ url_for('notice_page') }}">Notices</a>{% endif %}
-        <a href="/account/password">Change password</a>
+        <a href="/account/password">Change My Password</a>
       </nav>
       <form id="logout-form" method="post" action="/api/v1/auth/logout" data-csrf="{{ csrf_token }}">
         <button type="submit" disabled>Sign out</button>
         <p class="feedback" id="auth-feedback" role="status"></p>
       </form>
     </aside>
-    <main id="dashboard" data-role="{{ identity.role }}">
+    <main id="dashboard" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}">
       <header class="dashboard-header">
         <div>
           <h1>{{ identity.role | upper if identity.role == 'hod' else identity.role | capitalize }} home</h1>
           {% if identity.full_name %}<p data-dashboard-private>{{ identity.full_name }}</p>{% endif %}
-          {% if identity.hostel_code %}<p>Hostel: {{ identity.hostel_code }}</p>{% endif %}
-          {% if identity.department_code %}<p>Department: {{ identity.department_code }}</p>{% endif %}
+          {% if identity.hostel_code %}<p>Hostel: {{ identity.hostel_code | scope_label }}</p>{% endif %}
+          {% if identity.department_code %}<p>Department: {{ identity.department_code | scope_label }}</p>{% endif %}
           {% if identity.role == 'principal' %}<p>Campus-wide read-only access</p>{% endif %}
           {% if identity.role == 'hod' %}<p>Department read-only access</p>{% endif %}
         </div>
@@ -46,6 +48,20 @@
           <button type="submit" disabled>Refresh dashboard</button>
         </form>
       </header>
+      {% if identity.role in ('warden', 'student') %}
+      <nav aria-label="Quick actions" class="quick-actions">
+        {% if identity.role == 'warden' %}
+        <a class="action-link" href="/warden/students/new">Register student</a><a class="action-link" href="/warden/rooms">Rooms</a>
+        <a class="action-link" href="/attendance#session-form">Start attendance</a><a class="action-link" href="/fees">Manage fees</a>
+        <a class="action-link" href="/complaints">View complaints</a><a class="action-link" href="/warden/visitors">Register visitor</a>
+        <a class="action-link" href="/notices#notice-editor">Create notice</a>
+        {% else %}
+        <a class="action-link" href="/attendance#scan-qr">Scan Attendance QR</a><a class="action-link" href="/fees">Pay Hostel Fees</a>
+        <a class="action-link" href="/complaints">Submit Complaint</a><a class="action-link" href="#dashboard-content">View Room Details</a>
+        <a class="action-link" href="/notices">Read Notices</a>
+        {% endif %}
+      </nav>
+      {% endif %}
       {% if identity.role == 'admin' %}
       <section class="dashboard-panel">
         <h2>Manage a hostel</h2>
@@ -53,7 +69,7 @@
           <label for="management-hostel">Hostel</label>
           <select name="hostel" id="management-hostel" required>
             <option value="">Choose a hostel</option>
-            {% for hostel in hostels %}<option>{{ hostel }}</option>{% endfor %}
+            {% for hostel in hostels %}<option value="{{ hostel }}">{{ hostel | scope_label }}</option>{% endfor %}
           </select>
           <button formaction="/warden/rooms">Manage rooms</button>
           <button formaction="/attendance">Attendance</button>
@@ -67,6 +83,14 @@
       {% if identity.role in ('admin', 'warden', 'principal', 'hod') %}
       <p>Contact the administrator for account corrections. Wardens should verify subsequent requests outside HostelSphere.</p>
       {% endif %}
+      <section class="dashboard-panel">
+        <h2>Academic year</h2><p id="active-years" role="status">Loading active year…</p>
+        {% if identity.role == 'warden' %}<form class="dashboard-filter" id="year-change" method="post">
+          <label for="year-start">New academic year start</label><input id="year-start" type="number" min="1900" max="9998" required>
+          <button type="submit">Change active academic year</button></form>{% endif %}
+      </section>
+
+      {% if identity.role != 'admin' %}{% include "attendance_daily.html" %}{% endif %}
       <p id="dashboard-status" role="status" aria-live="polite">Loading dashboard…</p>
       <div id="dashboard-content" aria-busy="true"></div>
       <noscript>Enable JavaScript to load current dashboard data.</noscript>

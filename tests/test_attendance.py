@@ -150,7 +150,7 @@ def test_scope_invalid_inputs_and_cross_method_duplicate(attendance_fixture):
     warden, student = people["warden"], people["student"]
     assert_problem(lambda: service.check_qr(student, session_id, token, 0, 181), "LOCATION_INVALID")
     assert_problem(lambda: service.check_qr(student, session_id, "tampered", 0, 0), "QR_INVALID")
-    assert_problem(lambda: service.check_qr(people["outside"], session_id, token, 0, 0), "ATTENDANCE_NOT_FOUND")
+    assert_problem(lambda: service.check_qr(people["outside"], session_id, token, 0, 0), "WRONG_HOSTEL")
     assert_problem(lambda: service.check_password(student, session_id, student.id, password), "ROLE_FORBIDDEN")
     assert_problem(lambda: service.check_password(warden, session_id, student.id, "wrong"), "ATTENDANCE_PASSWORD_INVALID")
     assert_problem(lambda: service.check_password(warden, session_id, people["outside"].id, password), "STUDENT_NOT_FOUND")
@@ -172,7 +172,7 @@ def test_corrections_preserve_records_and_scoped_roster(attendance_fixture):
                    "ATTENDANCE_NOT_FOUND")
     service.correct(people["warden"], item_id, "void", "Initial correction")
     roster = service.history(people["warden"], session_id, True, 20, None)
-    assert roster["summary"] == {"present": 1, "absent": 1}
+    assert roster["summary"] == {"present": 1, "absent": 0, "pending": 1}
     assert_problem(lambda: service.correct(people["warden"], item_id, "void", "Already void"),
                    "CORRECTION_STATE_CONFLICT")
     service.correct(people["warden"], item_id, "reinstate", "Reviewed evidence")

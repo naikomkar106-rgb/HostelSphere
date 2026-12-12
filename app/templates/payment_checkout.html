@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checkout | HostelSphere Pay</title>
+<link rel="stylesheet" href="/static/css/auth.css">
+<link rel="stylesheet" href="/static/css/institution.css">
+<script src="/static/vendor/jsQR.js" defer></script>
+<script src="/static/js/payment_checkout.js" defer></script>
+</head>
+<body class="pay-body">
+<main class="pay-card" id="checkout" data-reference="{{ order.reference }}" data-mode="{{ mode }}"
+      data-csrf="{{ csrf_token }}" data-expires="{{ order.expires_at.isoformat() }}">
+  <header><a class="pay-brand" href="/fees">HostelSphere Pay</a><p class="simulation-label">SIMULATED PAYMENT — NO REAL MONEY TRANSFERRED</p></header>
+  <section id="pay-start" {% if order.status != 'pending' %}hidden{% endif %}>
+    <h1>{{ 'Waiting for payment' if mode == 'qr' else 'Demo checkout' }}</h1>
+    <p>Paying <strong>{{ order.hostel }}</strong></p>
+    <p class="pay-amount">₹{{ "{:,.2f}".format(order.amount_paise / 100) }}</p>
+    <p>Academic year {{ order.academic_year_start }}–{{ order.academic_year_start + 1 }}</p>
+    <p class="pay-ref">Order {{ order.reference }}</p>
+    {% if qr %}
+    <img id="checkout-qr" class="checkout-qr" width="280" height="280" src="{{ qr }}" alt="Scannable simulated checkout QR">
+    <p>Scan with your phone camera, then sign in on the phone with the same student account.</p>
+    <a class="action-link" href="{{ order.checkout_path }}">Pay on this device</a>
+    {% else %}
+    <p>Demo payment account · HostelSphere Sandbox</p>
+    <button type="button" id="pay-now" disabled>Pay Now</button>
+    {% endif %}
+    <button type="button" data-action="cancel" class="secondary" disabled>Cancel payment</button>
+    <p id="pay-expiry"></p>
+  </section>
+  <section id="pay-confirmation" hidden>
+    <h1>Confirm demo payment</h1>
+    <p class="pay-amount">₹{{ "{:,.2f}".format(order.amount_paise / 100) }}</p>
+    <p>{{ order.hostel }} · HostelSphere Sandbox</p>
+    <button type="button" data-action="authorize" disabled>Authorize Demo Payment</button>
+    <button type="button" data-action="back" class="secondary" disabled>Back</button>
+    <details><summary>Sandbox test controls</summary><button type="button" data-action="simulate_decline" disabled>Simulate a failed payment</button></details>
+  </section>
+  <section id="pay-result" hidden aria-live="polite"></section>
+  <p id="pay-feedback" role="status" aria-live="polite">Loading checkout…</p>
+  <noscript>Enable JavaScript to check or complete this demonstration payment.</noscript>
+</main>
+</body></html>

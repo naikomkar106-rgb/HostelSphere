@@ -194,7 +194,8 @@ def test_fee_http_roster_filters_total_and_csrf(modules):
         matching = (await client.get(roster + "&status=unpaid",
                                      headers={"X-Fee-Student-Search": "Synthetic%20student"})).json()
         assert [row["id"] for row in matching["data"]] == [people["student"].id]
-        assert matching["summary"] == {"amount_paise": 7_000_000, "paid_paise": 0, "balance_paise": 7_000_000}
+        assert matching["summary"] == {"amount_paise": 7_000_000, "paid_paise": 0, "balance_paise": 7_000_000,
+                                       "students": {"paid": 0, "partial": 0, "unpaid": 1, "unassessed": 1}}
         names = (await client.get(roster + "&status=unassessed",
                                   headers={"X-Fee-Student-Search": "BATCH-UNALLOC"})).json()["data"]
         assert [row["id"] for row in names] == [people["unallocated"].id]

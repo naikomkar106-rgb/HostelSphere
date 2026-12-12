@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from app.models import Complaint, HostelActivity
+from app.models import Complaint, FeeLedger, HostelActivity
 from testing.isolation import EVIDENCE, ROLES, isolated_server, write_report
 
 API = "/api/v1"
@@ -22,7 +22,7 @@ SCREENSHOT_MASK = (
     "input, textarea, select, #password-output, #qr-manual, #attendance-qr, #attendance-camera, "
     "#fee-history, #fee-receipt, #fee-qr, #records-list, #attendance-roster, #student-results, "
     "#host-results, #allocation-feedback, #room-feedback, #records-feedback, [data-dashboard-private], "
-    "#account-list, #selected-account"
+    "#account-list, #selected-account, #attendance-success-details, #daily-groups, .pay-card dl, .pay-ref, #checkout-qr"
 )
 
 
@@ -62,6 +62,7 @@ class Workflow:
         self.page = None
         self.operation = None
         self.browser_errors = []
+        self.browser_timings = []
 
     def login(self, actor, *, location=None, credentials=None):
         context = self.browser.new_context(viewport={"width": 1330, "height": 960})
@@ -70,6 +71,11 @@ class Workflow:
             context.grant_permissions(["geolocation"], origin=self.origin)
             context.set_geolocation({"latitude": location[0], "longitude": location[1]})
         page = self.page = context.new_page()
+        self.observe(page)
+        page.set_default_timeout(6500)
+        return self.sign_in(page, actor, credentials)
+
+    def observe(self, page):
         def log_error(error):
             kind = re.match(r"([A-Za-z]+Error):", str(error))
             self.browser_errors.append({"event": "pageerror", "type": kind.group(1) if kind else "JavaScript error"})
@@ -87,7 +93,16 @@ class Workflow:
         page.on("pageerror", log_error)
         page.on("requestfailed", log_request_error)
         page.on("response", log_response)
-        page.set_default_timeout(6500)
+        page.on("requestfinished", self.record_request)
+
+    def record_request(self, request):
+        timing = request.timing
+        path = re.sub(r"/[0-9a-f]{32}(?=/|$)", "/:reference", safe_path(request.url))
+        if timing["responseEnd"] >= 0:
+            self.browser_timings.append({"path": path, "kind": request.resource_type, "method": request.method,
+                                         "ms": round(timing["responseEnd"], 1)})
+
+    def sign_in(self, page, actor, credentials=None):
         self.operation = f"{actor}: open signed-out root and find sign-in form"
         page.goto(self.origin + "/")
         self.expect(page.get_by_role("heading", name="Sign in")).to_be_visible()
@@ -151,10 +166,10 @@ def authentication(w):
         page = w.login(actor)
         if actor == "student":
             student = page
-        w.expect(page.get_by_role("link", name="Notices")).to_be_visible()
-        w.expect(page.get_by_role("link", name="Attendance")).to_be_visible()
+        w.expect(page.get_by_role("link", name="Notices", exact=True)).to_be_visible()
+        w.expect(page.get_by_role("link", name="Attendance", exact=True)).to_be_visible()
         w.expect(page.get_by_role("link", name="Manage hostel rooms")).to_have_count(int(actor == "warden"))
-        w.expect(page.get_by_role("link", name="Hostel fees")).to_have_count(int(actor in ("student", "warden")))
+        w.expect(page.get_by_role("link", name="Hostel fees", exact=True)).to_have_count(int(actor in ("student", "warden")))
     page = w.page = student
     page.get_by_role("button", name="Sign out").click()
     page.wait_for_url("**/login")
@@ -208,7 +223,7 @@ def dashboards(w):
         w.expect(page.get_by_role("heading", name=section)).to_be_visible()
         page.locator("#dashboard-year").fill("2040")
         page.get_by_role("button", name="Refresh dashboard").click()
-        w.expect(page.get_by_role("heading", name=re.compile("academic year starting 2040"))).to_be_visible()
+        w.expect(page.get_by_role("heading", name="Hostel fees · 2040–2041")).to_be_visible()
         w.expect(page.get_by_text("No fee assessments for this academic year.")).to_be_visible()
         page.set_viewport_size({"width": 390, "height": 844})
         require(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
@@ -269,35 +284,94 @@ def visitors(w):
     require(repeat["status"] == 409, "Duplicate visitor checkout was accepted.")
 
 
+def decode_qr(image):
+    return image.evaluate("""async image => {
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 600;
+        const ctx = canvas.getContext('2d', {willReadFrequently: true});
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, 600, 600);
+        ctx.drawImage(image, 0, 0, 600, 600);
+        const pixels = ctx.getImageData(0, 0, 600, 600);
+        return window.jsQR(pixels.data, 600, 600)?.data;
+    }""")
+
+
 def attendance(w):
     warden = w.login("warden")
     w.goto(warden, "/attendance")
+    warden.get_by_text("Geofence settings", exact=True).click()
     warden.locator("#latitude").fill("0")
     warden.locator("#longitude").fill("0")
-    warden.get_by_role("button", name="Start session").click()
-    w.expect(warden.locator("#attendance-feedback")).to_have_text("Attendance session started.")
+    warden.get_by_role("button", name="Start Attendance").click()
+    w.expect(warden.locator("#attendance-feedback")).to_have_text("Attendance started.")
     w.expect(warden.locator("#attendance-qr")).to_be_visible()
     warden.locator("#attendance-qr").evaluate("image => image.decode()")
-    qr = warden.locator("#qr-text").text_content()
+    qr = decode_qr(warden.locator("#attendance-qr"))
     require(bool(qr), "Server did not supply the synthetic QR token.")
     # The real server token lifetime remains in force. Observe the next QR.
-    w.expect(warden.locator("#qr-text")).not_to_have_text(qr, timeout=70000)
-    qr = warden.locator("#qr-text").text_content()
+    original_source = warden.locator("#attendance-qr").get_attribute("src")
+    w.expect(warden.locator("#attendance-qr")).not_to_have_attribute("src", original_source, timeout=70000)
+    w.expect(warden.locator("#attendance-qr")).to_be_visible()
+    qr = decode_qr(warden.locator("#attendance-qr"))
     require(bool(qr), "A refreshed QR token was not displayed.")
     sid = warden.locator("#session-select").input_value()
     browser_sessions = (("student", (0.0, 0.0)), ("second", (0.01, 0.0)))
     for actor, position in browser_sessions:
         student = w.login(actor, location=position)
-        w.goto(student, "/attendance")
-        w.expect(student.locator("#session-select")).to_have_value(sid)
-        student.locator("#scan-token").fill(qr)
+        require(qr.startswith(w.origin + "/attendance#qr="), "Attendance QR should encode a local scanner link.")
+        if actor == "student":
+            student.set_viewport_size({"width": 390, "height": 844})
+            w.goto(student, "/attendance")
+            w.expect(student.locator("#session-select")).to_have_value(sid)
+            student.evaluate("""() => {
+                navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Denied', 'NotAllowedError'); };
+            }""")
+            student.locator("#scan-qr").click()
+            w.expect(student.locator("#attendance-feedback")).to_contain_text("Camera access was denied")
+            student.evaluate("""source => {
+                navigator.mediaDevices.getUserMedia = async () => {
+                    const image = new Image();
+                    image.src = source;
+                    await image.decode();
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 600;
+                    const ctx = canvas.getContext('2d');
+                    function paint() {
+                        ctx.fillStyle = 'white';
+                        ctx.fillRect(0, 0, 600, 600);
+                        ctx.drawImage(image, 0, 0, 600, 600);
+                    }
+                    const stream = canvas.captureStream(10);
+                    window.syntheticCamera = stream;
+                    function feed() {
+                        if (stream.getVideoTracks()[0].readyState === 'ended') return;
+                        paint();
+                        requestAnimationFrame(feed);
+                    }
+                    paint();
+                    requestAnimationFrame(feed);
+                    return stream;
+                };
+            }""", warden.locator("#attendance-qr").get_attribute("src"))
+            student.locator("#scan-qr").click()
+            w.expect(student.locator("#submit-location")).to_be_enabled()
+            require(student.evaluate("syntheticCamera.getVideoTracks()[0].readyState === 'ended'"),
+                    "Scanner did not stop the simulated camera after decoding.")
+        else:
+            w.goto(student, qr.removeprefix(w.origin))
+            w.expect(student.locator("#session-select")).to_have_value(sid)
         student.locator("#submit-location").click()
         status = student.locator("#attendance-feedback")
         if actor == "student":
             w.expect(status).to_have_text("Attendance recorded.")
-            student.locator("#scan-token").fill(qr)
+            w.expect(student.get_by_role("heading", name="Attendance Successful")).to_be_visible()
+            student.get_by_role("button", name="View attendance history").click()
+            student.goto("about:blank")
+            w.goto(student, qr.removeprefix(w.origin))
             student.locator("#submit-location").click()
-            w.expect(status).to_contain_text("already exists")
+            w.expect(student.get_by_role("heading", name="Attendance Successful")).to_be_visible()
         else:
             w.expect(status).to_contain_text("outside the hostel geofence")
     warden.locator("#generate-password").click()
@@ -318,6 +392,7 @@ def attendance(w):
             HostelActivity.correction_reason == "Synthetic review correction."))
         require(corrected is not None and corrected.attendance_id in {row.id for row in rows},
                 "The correction was not appended against an original record.")
+    warden.once("dialog", lambda dialog: dialog.accept())
     warden.locator("#close-session").click()
     w.expect(warden.locator("#attendance-feedback")).to_have_text("Attendance session closed.")
     w.page = warden
@@ -339,28 +414,29 @@ def fees(w):
     page.get_by_role("button", name="Search", exact=True).click()
     for actor, amount in (("student", "80,000"), ("second", "70,000"), ("third", "80,000")):
         card = page.locator("#fee-list article").filter(has_text=ROLES[actor][5])
+        page.once("dialog", lambda dialog: dialog.accept())
         card.get_by_role("button", name="Post annual assessment").click()
         w.expect(card).to_contain_text(amount)
     w.expect(page.locator("#fee-assessed")).to_contain_text("2,30,000")
     student = w.login("student")
     w.goto(student, "/fees")
-    student.get_by_role("button", name="Payment details").click()
+    student.get_by_role("button", name="Pay Hostel Fees").click()
     student.locator("#fee-amount").fill("80000.01")
-    student.get_by_role("button", name="Generate simulated UPI QR").click()
-    w.expect(student.locator("#fee-feedback")).to_contain_text("exceeds the outstanding balance")
+    student.get_by_role("button", name="Pay using Demo UPI").click()
+    w.expect(student.locator("#fee-feedback")).to_contain_text("within your outstanding balance")
     student.locator("#fee-amount").fill("1500.25")
     for full in (False, True):
         if full:
+            student.get_by_role("button", name="Pay Hostel Fees").click()
             student.get_by_role("button", name="Use full balance").click()
-        student.get_by_role("button", name="Generate simulated UPI QR").click()
-        w.expect(student.locator("#fee-qr")).to_be_visible()
-        student.locator("#fee-qr").evaluate("image => image.decode()")
-        student.get_by_role("button", name="Confirm simulated payment").click()
-        w.expect(student.locator("#fee-receipt")).to_contain_text("Simulated payment recorded")
+        student.get_by_role("button", name="Pay using Demo UPI").click()
+        student.get_by_role("button", name="Pay Now").click()
+        student.get_by_role("button", name="Authorize Demo Payment").click()
+        w.expect(student.get_by_role("heading", name="Payment Successful")).to_be_visible()
+        student.get_by_role("link", name="Done", exact=True).click()
         w.expect(student.locator("#fee-list")).to_contain_text("₹78,499.75 outstanding" if not full else "₹0.00 outstanding")
-        if not full:
-            student.get_by_role("button", name="Payment details").click()
-    w.expect(student.locator("#fee-history p")).to_have_count(2)
+    student.get_by_role("button", name="View history · Fully Paid").click()
+    w.expect(student.get_by_role("link", name="Download receipt")).to_have_count(2)
 
 
 def notices(w):
@@ -481,22 +557,24 @@ def admin_resets_password_and_status(w):
     admin.get_by_role("button", name="Search", exact=True).click()
     admin.get_by_role("button", name=re.compile(ROLES["principal"][1])).click()
     updated = token_urlsafe(24)
+    admin.get_by_role("button", name="Reset User Password").click()
+    admin.locator("#reset-admin").fill(w.password)
     admin.locator("#reset-password").fill(updated)
     admin.locator("#reset-confirmation").fill(updated)
     admin.get_by_role("button", name="Reset password").click()
     w.expect(admin.locator("#edit-feedback")).to_contain_text("Previous sessions have been revoked.")
     w.goto(staff, "/home")
     staff.wait_for_url("**/login")
-    admin.locator("#edit-active").uncheck()
-    admin.get_by_role("button", name="Save account").click()
+    admin.once("dialog", lambda dialog: dialog.accept())
+    admin.get_by_role("button", name="Deactivate Account").click()
     w.expect(admin.locator("#edit-feedback")).to_have_text("Account updated.")
     staff.locator("#identifier-kind").select_option("staff_id")
     staff.locator("#identifier").fill(ROLES["principal"][1])
     staff.locator("#password").fill(updated)
     staff.get_by_role("button", name="Sign in").click()
     w.expect(staff.locator("#auth-feedback")).to_have_text("Invalid login credentials.")
-    admin.locator("#edit-active").check()
-    admin.get_by_role("button", name="Save account").click()
+    admin.once("dialog", lambda dialog: dialog.accept())
+    admin.get_by_role("button", name="Activate Account", exact=True).click()
     w.expect(admin.locator("#edit-feedback")).to_have_text("Account updated.")
     staff.locator("#password").fill(updated)
     staff.get_by_role("button", name="Sign in").click()
@@ -505,12 +583,106 @@ def admin_resets_password_and_status(w):
     w.page = admin
 
 
+def cross_device_payment(w):
+    with w.sessions.begin() as db:
+        db.add(FeeLedger(entry_kind="assessment", student_id=w.user_ids["student"], hostel_code="DEMO-HOSTEL",
+                         amount_paise=8_000_000, academic_year_start=2026, assessed_room_type="attached"))
+    laptop = w.login("student")
+    w.goto(laptop, "/fees")
+    laptop.get_by_role("button", name="Pay Hostel Fees").click()
+    laptop.locator("#fee-amount").fill("20000")
+    laptop.get_by_role("button", name="QR Scan & Pay").click()
+    w.expect(laptop.locator("#checkout-qr")).to_be_visible()
+    if getattr(w, "screenshots", None):
+        capture(w, "payment-laptop-waiting", "passed", w.screenshots)
+    target = decode_qr(laptop.locator("#checkout-qr"))
+    require(bool(target and target.startswith(w.origin + "/pay/checkout/")), "QR did not decode to the local checkout.")
+    laptop.reload()
+    w.expect(laptop.get_by_role("heading", name="Waiting for payment")).to_be_visible()
+    mobile_context = w.browser.new_context(viewport={"width": 320, "height": 568}, is_mobile=True, has_touch=True)
+    w.exit_stack.callback(mobile_context.close)
+    mobile = mobile_context.new_page()
+    w.observe(mobile)
+    w.page = mobile
+    mobile.goto(target)
+    w.expect(mobile.get_by_role("heading", name="Sign in")).to_be_visible()
+    mobile.locator("#identifier").fill(ROLES["student"][1])
+    mobile.locator("#password").fill(w.password)
+    mobile.get_by_role("button", name="Sign in").click()
+    mobile.wait_for_url(target)
+    mobile.get_by_role("button", name="Pay Now").click()
+    mobile.get_by_role("button", name="Authorize Demo Payment").click()
+    reference = target.rsplit("/", 1)[-1]
+    for page in (mobile, laptop):
+        w.expect(page.get_by_role("heading", name="Payment Successful")).to_be_visible()
+        w.expect(page.locator("#pay-result")).to_contain_text("₹60,000.00")
+        w.expect(page.locator("#pay-result")).to_contain_text(reference)
+    with mobile.expect_download() as download:
+        mobile.get_by_role("link", name="Download Receipt").click()
+    require(download.value.suggested_filename.endswith(".pdf"), "Receipt download is not a PDF.")
+    mobile.reload()
+    w.expect(mobile.get_by_role("heading", name="Payment Successful")).to_be_visible()
+    with w.sessions() as db:
+        paid = db.scalars(select(FeeLedger).where(FeeLedger.entry_kind == "payment")).one()
+        require(paid.amount_paise == 2_000_000 and paid.simulation_ref == reference,
+                "QR completion did not record exactly one ₹20,000 payment with the same reference.")
+    warden = w.login("warden")
+    w.goto(warden, "/fees")
+    warden.locator("#fee-year").fill("2026")
+    warden.get_by_role("button", name="Search", exact=True).click()
+    w.expect(warden.locator("#fee-paid")).to_have_text("₹20,000.00")
+    if getattr(w, "screenshots", None):
+        w.page = mobile
+        capture(w, "payment-mobile-success", "passed", w.screenshots)
+    w.page = laptop
+
+
+def responsive_shell(w):
+    dimensions = ((320, 568), (375, 812), (390, 844), (430, 932), (768, 1024),
+                  (1280, 800), (1440, 900), (1920, 1080))
+    subpages = {"student": ("/attendance", "/fees", "/complaints", "/notices", "/account/password"),
+                "warden": ("/warden/rooms", "/attendance", "/fees", "/complaints", "/notices", "/warden/visitors", "/warden/students/new"),
+                "admin": ("/admin/users",), "hod": ("/attendance", "/notices"), "principal": ("/attendance", "/notices")}
+
+    def check_layout(page, width, path):
+        measured = page.evaluate("""() => ({
+            width: document.documentElement.scrollWidth,
+            viewport: document.documentElement.clientWidth,
+            clipped: [...document.querySelectorAll('main button, main input, main select')].some(node => {
+                const box = node.getBoundingClientRect();
+                return box.width && getComputedStyle(node).visibility !== 'hidden'
+                    && (box.left < -1 || box.right > document.documentElement.clientWidth + 1);
+            }),
+        })""")
+        require(measured["width"] <= measured["viewport"] + 1, f"Horizontal overflow at {width} on {path}.")
+        require(not measured["clipped"], f"Clipped form control at {width} on {path}.")
+
+    for role in ("student", "warden", "hod", "principal", "admin"):
+        page = w.login(role)
+        for width, height in dimensions:
+            page.set_viewport_size({"width": width, "height": height})
+            check_layout(page, width, "/home")
+            if width == 320 and getattr(w, "screenshots", None):
+                capture(w, role + "-mobile-home", "passed", w.screenshots)
+            if width <= 430:
+                menu = page.get_by_role("button", name="Menu", exact=True)
+                menu.click()
+                w.expect(page.get_by_role("link", name="Dashboard", exact=True)).to_be_visible()
+                menu.click()
+        for path in subpages[role]:
+            w.goto(page, path)
+            for width, height in dimensions:
+                page.set_viewport_size({"width": width, "height": height})
+                check_layout(page, width, path)
+
+
 CASES = {
     "authentication": authentication, "rooms": rooms, "room-name-search": rooms_name_search,
     "complaints": complaints, "visitors": visitors, "attendance": attendance,
     "fees": fees, "notices": notices, "security": security, "dashboards": dashboards,
     "admin-creates-staff": admin_creates_staff, "warden-registers-student": warden_registers_student,
     "registered-student-login": registered_student_login, "admin-reset-and-status": admin_resets_password_and_status,
+    "cross-device-payment": cross_device_payment, "responsive-shell": responsive_shell,
 }
 
 
@@ -519,7 +691,8 @@ def capture(workflow, name, state, screenshots):
         return None
     path = screenshots / f"{name}-{state}.png"
     page = workflow.page
-    page.screenshot(path=path, mask=[page.locator(SCREENSHOT_MASK)], animations="disabled", timeout=5000)
+    page.screenshot(path=path, mask=[page.locator(SCREENSHOT_MASK)], mask_color="#d6d1d6",
+                    animations="disabled", timeout=5000)
     return path.relative_to(EVIDENCE).as_posix()
 
 
@@ -535,8 +708,8 @@ def update_report(report):
         rows.append(f"| {name} | {item['state']} | {item.get('operation') or '—'} | {evidence} |")
     if report.get("blocker"):
         rows.extend(["", f"Runner blocker `{report['blocker']}`."])
-    admin_regression = EVIDENCE / "regression-admin.txt"
-    regression = admin_regression if admin_regression.is_file() else EVIDENCE / "regression.txt"
+    regression = next((EVIDENCE / filename for filename in ("regression-uat.txt", "regression-admin.txt", "regression.txt")
+                       if (EVIDENCE / filename).is_file()), EVIDENCE / "regression.txt")
     if regression.is_file():
         raw = regression.read_bytes()
         encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8"
@@ -545,7 +718,7 @@ def update_report(report):
             rows.extend(["", f"Latest regression result from the linked output: `{lines[-1].strip()}`."])
     rows.extend(["", "The developer’s earlier run reported 9 TimeoutErrors in 78.84s. All screenshots showed signed-in dashboards. The shared helper expected `/home/{role}` although login opened `/home`.", "",
                  "The first corrected run confirmed authentication, then stopped on a Windows sharing violation during fixture cleanup. The harness now closes the Uvicorn server and its database pool before deleting the temporary database.", "",
-                 "Attendance evidence covers QR rendering and rotation and simulated geolocation. Physical camera scanning and device location accuracy remain unverified. Live AI verification is tracked separately.", "",
+                 "Attendance evidence covers QR rendering, rotation, simulated camera permission and synthetic camera scanning, and simulated geolocation. Physical camera scanning and device location accuracy remain unverified. Live AI verification is tracked separately.", "",
                  "- [Latest browser diagnostics](browser-results.json)",
                  "- [Developer timeout run and original screenshots](browser-results-developer-9-timeouts.json)",
                  "- [First corrected run and cleanup interruption](browser-results-cleanup-failure.json)",
@@ -564,7 +737,7 @@ def main():
     cases = {key: {"state": "skipped"} for key in (config.case or CASES)}
     report = {"engine": "Chromium headless via Python Playwright", "cases": cases,
               "run_id": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:6],
-              "location_method": "Playwright geolocation; actual server QR image and token entered without a physical camera"}
+              "location_method": "Playwright geolocation and a synthetic camera stream showing the real generated QR"}
     began = monotonic()
     try:
         from playwright.sync_api import Error, expect, sync_playwright
@@ -581,6 +754,7 @@ def main():
                         origin, fixture = stack.enter_context(isolated_server())
                         report["temporary_db_revision"] = fixture[-1]
                         workflow = Workflow(browser, origin, fixture, stack, expect)
+                        workflow.screenshots = screenshots
                         try:
                             CASES[key](workflow)
                             result["state"] = "passed"
@@ -588,6 +762,8 @@ def main():
                             result.update({"state": "failed"} | diagnose(error, workflow))
                         finally:
                             result["duration_seconds"] = round(monotonic() - start, 2)
+                            result["browser_errors"] = workflow.browser_errors
+                            result["browser_timings"] = workflow.browser_timings
                             try:
                                 result["screenshot"] = capture(workflow, key, result["state"], screenshots)
                             except Error:

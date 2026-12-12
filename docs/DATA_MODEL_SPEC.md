@@ -199,6 +199,17 @@ For read-only oversight, the Principal sees active publications across campus. T
 
 Each event has one target and zero or one actors. Successful account writes and their events commit together. The application exposes no update or deletion of audit rows. Audit data stays separate from hostel operational records.
 
+## Final UAT expansion at revision 0006
+
+| Change | Rules |
+| --- | --- |
+| `hostel_settings` | One row per hostel code. Stores active academic-year start (1900–9998), update actor FK and UTC time. Only the assigned warden can write. |
+| `payment_orders` | Unique reference, owner, hostel, year, assessment FK, positive paise, method, UTC creation/expiry and state. A successful order links to one unique ledger payment. |
+| `notices.department_code` | Nullable audience restriction. Existing notices remain hostel-wide. |
+| User search index | Expression index on lowercase full name. The original identifier and email uniqueness rules remain. |
+
+There are nine domain tables. SQLite writes serialize checkout and scheduling. PostgreSQL uses row locks for checkout and scoped advisory locks for scheduling and academic year updates. Checkout uses its reference as the immutable ledger simulation reference. Expiry derives from the stored deadline and is persisted on the next checkout write. Migration DDL and human-approved legacy scope mapping are separate operations.
+
 ## 3. Relationships and cardinalities
 
 Validated hostel codes group rooms, users, complaints, activities, ledger entries and notices. Department codes group students and HODs. These scopes have no foreign keys. A user has zero or one room, and only students can have rooms. A room has zero or more current students, bounded by capacity. Accounts can own many complaints or ledger entries, participate in many activity rows, and author or review multiple notices as their role allows. Complaint reviewer and resolver, activity student, notice approver and notice predecessor links are optional as specified above. Attendance-to-session, correction-to-attendance and payment-to-assessment links are mandatory for their row kinds.
@@ -225,6 +236,10 @@ erDiagram
     NOTICES o|--o| NOTICES : supersedes
     USERS o|--o{ ACCOUNT_AUDITS : acts
     USERS ||--o{ ACCOUNT_AUDITS : is_subject
+    USERS ||--o{ PAYMENT_ORDERS : owns
+    FEE_LEDGER ||--o{ PAYMENT_ORDERS : assessment_for
+    FEE_LEDGER o|--o| PAYMENT_ORDERS : settlement_for
+    USERS ||--o{ HOSTEL_SETTINGS : updated
 ```
 
 ## 4. Database constraints and business rules

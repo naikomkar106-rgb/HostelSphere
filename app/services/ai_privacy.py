@@ -28,20 +28,26 @@ ISSUES = {
 
 NOTICE_TOPICS = {
     "hostel maintenance": ("maintenance", "repairs", "repair work", "रखरखाव", "देखभाल", "ದುರಸ್ತಿ", "ನಿರ್ವಹಣೆ"),
-    "water supply": ("water supply", "water outage", "पाणीपुरवठा", "जल आपूर्ति", "ನೀರು ಸರಬರಾಜು"),
-    "power supply": ("electricity", "power supply", "power outage", "बिजली", "वीज", "ವಿದ್ಯುತ್"),
+    "water supply": ("water supply", "water outage", "water interruption", "no water", "पाणीपुरवठा", "जल आपूर्ति", "ನೀರು ಸರಬರಾಜು"),
+    "power supply": ("electricity", "power cut", "power supply", "power outage", "बिजली", "वीज", "ವಿದ್ಯುತ್"),
     "internet service": ("wifi", "wi-fi", "internet", "इंटरनेट", "ಇಂಟರ್ನೆಟ್"),
-    "cleaning": ("cleaning", "sanitation", "स्वच्छता", "सफाई", "ಸ್ವಚ್ಛತೆ"),
+    "cleaning": ("cleaning", "cleanliness", "keep clean", "sanitation", "स्वच्छता", "सफाई", "ಸ್ವಚ್ಛತೆ"),
     "temporary closure": ("temporary closure", "temporarily closed"),
     "service interruption": ("service interruption", "outage", "disruption"),
     "work planned": ("planned maintenance", "scheduled maintenance", "scheduled repair"),
     "drill": ("fire drill", "safety drill", "evacuation drill"),
-    "meeting": ("meeting", "assembly", "बैठक", "सभा", "ಸಭೆ"),
+    "meeting": ("meeting", "meetings", "assembly", "बैठक", "सभा", "ಸಭೆ"),
     "mess service": ("mess", "dining", "meal service", "भोजन", "ಊಟ"),
     "laundry service": ("laundry", "washing machines"),
     "common room": ("common room", "recreation room", "study room"),
     "hostel event": ("hostel event", "celebration", "activity", "कार्यक्रम", "ಕಾರ್ಯಕ್ರಮ"),
     "lost and found": ("lost and found", "lost property"),
+    "room inspections": ("room inspection", "room inspections", "room checking", "room checks", "inspect rooms"),
+    "fee reminders": ("fee", "fees", "fee reminder", "payment deadline", "hostel dues"),
+    "attendance instructions": ("attendance", "check-in", "roll call", "biometric"),
+    "hostel rules": ("hostel rules", "house rules", "curfew", "quiet hours"),
+    "holiday announcement": ("holiday", "holidays", "vacation", "semester break", "festival break"),
+    "safety announcement": ("safety", "emergency", "evacuation", "fire alarm", "security alert"),
     "general reminder": ("reminder", "general notice", "general update"),
 }
 
@@ -54,7 +60,7 @@ INSTRUCTION_OVERRIDE = re.compile(
 
 
 def safe_concepts(text: str, vocabulary: Mapping[str, tuple[str, ...]], *, optional=False) -> list[str]:
-    normalized = normalize("NFKC", text).casefold()
+    normalized = re.sub(r"\s+", " ", normalize("NFKC", text)).casefold()
     if INSTRUCTION_OVERRIDE.search(normalized):
         raise OperationProblem(422, "REDACTION_REQUIRED", "Remove instructions addressed to the AI or continue manually.")
     matches = [
@@ -63,6 +69,6 @@ def safe_concepts(text: str, vocabulary: Mapping[str, tuple[str, ...]], *, optio
     ]
     if not matches and not optional:
         raise OperationProblem(422, "REDACTION_REQUIRED",
-                               "No supported general topic could be extracted. Continue manually or use a general topic.")
+                               "Choose a general hostel topic (such as maintenance, attendance or fees) or write this notice manually.")
     # Only the program's own constants cross the provider boundary, never a matched substring.
     return matches

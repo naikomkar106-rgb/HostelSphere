@@ -12,8 +12,7 @@ let listVersion = 0;
 let paymentCursor = null;
 let paymentVersion = 0;
 let selected = null;
-let intent = null;
-let intentVersion = 0;
+let submitting = false;
 
 async function request(path = "", {method = "GET", data, term} = {}) {
     const headers = {};
@@ -62,19 +61,31 @@ function assessmentCard(result, year) {
     const row = warden ? result.assessment : result;
     const card = node("article", "");
     card.className = "record";
-    const label = warden ? [result.full_name, result.usn].filter(Boolean).join(" · ") : "Academic year starting " + row.academic_year_start;
+    const label = warden ? [result.full_name, result.usn].filter(Boolean).join(" · ") : "Academic year " + row.academic_year_start + "–" + (row.academic_year_start + 1);
     card.append(node("h3", label));
     if (warden) card.append(node("p", "Current confirmation · " + roomType(result.confirmed_room_type)));
     if (row) {
         card.append(node("p", roomType(row.room_type) + " at assessment · " + format(row.amount_paise) + " assessed · " +
             format(row.paid_paise) + " paid · " + format(row.balance_paise) + " outstanding"));
-        card.append(button(warden ? "Payment history" : "Payment details", () => openAssessment(row, label)));
+        if (!warden) {
+            const progress = document.createElement("progress");
+            progress.max = row.amount_paise;
+            progress.value = row.paid_paise;
+            progress.setAttribute("aria-label", "Annual fee payment progress");
+            card.append(progress);
+        }
+        card.append(button(warden ? "Payment history" : row.balance_paise ? "Pay Hostel Fees" : "View history · Fully Paid", () => openAssessment(row, label)));
     } else if (result.confirmed_room_type) {
         card.append(button("Post annual assessment", async () => {
+            if (!window.confirm("Post the annual assessment for this student?")) return;
             await request("", {method: "POST", data: {student_id: result.id, academic_year_start: Number(year)}});
             byId("fee-feedback").textContent = "Annual fee assessed for " + result.usn + ".";
             await load();
         }));
+    } else {
+        const help = node("a", "Confirm bathroom type in Rooms");
+        help.href = "/warden/rooms" + (workspace.dataset.hostel ? "?hostel=" + encodeURIComponent(workspace.dataset.hostel) : "");
+        card.append(node("p", "Select and confirm the student's bathroom type before posting their annual fee."), help);
     }
     return card;
 }
@@ -97,6 +108,9 @@ async function load(append = false) {
         byId("fee-assessed").textContent = format(result.summary.amount_paise);
         byId("fee-paid").textContent = format(result.summary.paid_paise);
         byId("fee-balance").textContent = format(result.summary.balance_paise);
+        byId("fee-collection").textContent = result.summary.amount_paise ? Math.round(100 * result.summary.paid_paise / result.summary.amount_paise) + "%" : "0%";
+        const counts = result.summary.students;
+        byId("fee-totals").textContent = counts.paid + " fully paid · " + counts.partial + " partial · " + counts.unpaid + " unpaid · " + counts.unassessed + " awaiting assessment";
     }
     pageCursor = result.page.next_cursor;
     byId("fee-more").hidden = !pageCursor;
@@ -109,8 +123,9 @@ async function openAssessment(row, label) {
     if (!warden) {
         byId("fee-pay").hidden = row.balance_paise <= 0;
         byId("fee-amount").value = "";
-        byId("fee-receipt").textContent = "";
-        clearIntent();
+        byId("fee-progress").value = 100 * row.paid_paise / row.amount_paise;
+        byId("fee-balance-summary").textContent = row.balance_paise ? format(row.balance_paise) + " outstanding" : "Fully Paid";
+        for (const control of document.querySelectorAll("[data-preset]")) control.disabled = Number(control.dataset.preset) > row.balance_paise;
     }
     await loadPayments();
 }
@@ -123,22 +138,21 @@ async function loadPayments(append = false) {
     if (version !== paymentVersion) return;
     const history = byId("fee-history");
     if (!append) history.replaceChildren();
-    for (const row of result.data) history.append(node("p", "Simulated receipt · " + format(row.amount_paise) + " · " +
-        new Date(row.created_at).toLocaleString() + " · " + row.simulation_ref));
+    for (const row of result.data) {
+        const entry = node("p", format(row.amount_paise) + " · " + HostelUI.dateTime(row.created_at) + " · ");
+        const receipt = node("a", "Download receipt");
+        const scope = workspace.dataset.hostel;
+        receipt.href = "/api/v1/payment-receipts/" + row.id + (scope ? "?hostel=" + encodeURIComponent(scope) : "");
+        entry.append(receipt);
+        history.append(entry);
+    }
     if (!append && !result.data.length) history.append(node("p", "No payments recorded."));
     paymentCursor = result.page.next_cursor;
     byId("fee-history-more").hidden = !paymentCursor;
 }
 
-function clearIntent() {
-    intentVersion++;
-    intent = null;
-    byId("fee-simulation").hidden = true;
-    byId("fee-qr").removeAttribute("src");
-}
-
 if (warden) {
-    byId("fee-year").value = String(new Date().getFullYear());
+    byId("fee-year").value = workspace.dataset.year;
     const search = event => {
         if (event) event.preventDefault();
         filters = {year: byId("fee-year").value, term: byId("fee-term").value.trim(), status: byId("fee-state").value};
@@ -148,57 +162,33 @@ if (warden) {
     workspace.querySelectorAll("[data-enable]").forEach(control => { control.disabled = false; });
     search();
 } else {
+    for (const control of document.querySelectorAll("[data-preset]")) control.addEventListener("click", () => {
+        byId("fee-amount").value = String(Number(control.dataset.preset) / 100);
+    });
     byId("fee-full").addEventListener("click", () => {
         const paise = selected.balance_paise;
         byId("fee-amount").value = String(Math.floor(paise / 100)) + "." + String(paise % 100).padStart(2, "0");
-        clearIntent();
     });
-    byId("fee-amount").addEventListener("input", clearIntent);
     byId("fee-pay").addEventListener("submit", async event => {
         event.preventDefault();
+        if (submitting || !selected) return;
         const match = /^(\d{1,6})(?:\.(\d{1,2}))?$/.exec(byId("fee-amount").value.trim());
         if (!match) return showError(new Error("Enter a rupee amount with up to two decimal places."));
         const amount = Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
-        clearIntent();
-        const version = intentVersion;
+        if (amount <= 0 || amount > selected.balance_paise) return showError(new Error("Choose a positive amount within your outstanding balance."));
+        submitting = true;
+        const controls = document.querySelectorAll("#fee-pay button[type=submit]");
+        controls.forEach(control => { control.disabled = true; });
+        byId("fee-feedback").textContent = "Opening HostelSphere Pay…";
         try {
-            const result = await request("/" + selected.id + "/payment-intents", {method: "POST", data: {amount_paise: amount}});
-            if (version !== intentVersion) return;
-            intent = result.data;
-            byId("fee-intent-description").textContent = format(intent.amount_paise) + " · Expires " + new Date(intent.expires_at).toLocaleTimeString();
-            byId("fee-qr").src = intent.qr_image;
-            byId("fee-simulation").hidden = false;
-            byId("fee-feedback").textContent = "";
-        } catch (error) {
-            if (version === intentVersion) showError(error);
-        }
-    });
-    byId("fee-confirm").addEventListener("click", async event => {
-        if (!intent || !selected) return;
-        const control = event.currentTarget;
-        const assessment = selected;
-        const version = intentVersion;
-        control.disabled = true;
-        try {
-            const result = await request("/" + assessment.id + "/payments", {method: "POST",
-                data: {simulation_token: intent.simulation_token, confirm: true}});
-            if (version !== intentVersion) return;
-            clearIntent();
-            byId("fee-receipt").textContent = "Simulated payment recorded · " + format(result.data.amount_paise) + " · " + result.data.simulation_ref;
-            byId("fee-amount").value = "";
-            const refresh = request("?academic_year_start=" + assessment.academic_year_start).then(page => {
-                if (selected !== assessment) return;
-                const current = page.data.find(row => row.id === assessment.id);
-                if (current) {
-                    selected = current;
-                    byId("fee-pay").hidden = current.balance_paise <= 0;
-                }
-            });
-            await Promise.all([refresh, load(), loadPayments()]);
+            const method = event.submitter?.value || "demo_upi";
+            const result = await request("/" + selected.id + "/orders", {method: "POST", data: {amount_paise: amount, method}});
+            window.location.assign(method === "qr" ? result.data.qr_path : result.data.checkout_path);
         } catch (error) {
             showError(error);
         } finally {
-            control.disabled = false;
+            submitting = false;
+            controls.forEach(control => { control.disabled = false; });
         }
     });
     load().catch(showError);

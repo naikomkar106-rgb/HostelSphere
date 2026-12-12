@@ -20,7 +20,9 @@ if (loginForm) {
                 body: JSON.stringify(fields),
             });
             if (response.ok) {
-                window.location.replace("/home");
+                const target = loginForm.dataset.next || "/home";
+                const scan = target === "/attendance" && /^#qr=[A-Za-z0-9_.-]{1,2048}$/.test(location.hash) ? location.hash : "";
+                window.location.replace(target + scan);
                 return;
             }
             feedback.textContent = response.status === 429

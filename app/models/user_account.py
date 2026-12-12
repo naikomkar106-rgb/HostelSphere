@@ -94,6 +94,7 @@ class UserAccount(IdentityTimestamp, Base):
         UniqueConstraint("usn", name="uq_users_usn"),
         UniqueConstraint("staff_id", name="uq_users_staff_id"),
         Index("ix_users_room_id", "room_id"),
+        Index("ix_users_search_full_name", text("lower(full_name)")),
     )
 
     role = mapped_column(String(12), nullable=False)

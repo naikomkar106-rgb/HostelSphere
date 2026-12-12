@@ -3,8 +3,10 @@ services:
     name: hostelsphere
     runtime: python
     plan: free
-    autoDeployTrigger: "off"
-    buildCommand: python -m pip install -r requirements.txt
+    autoDeployTrigger: commit
+    buildCommand: >-
+      python -m pip install -r requirements.txt &&
+      python -c 'from app.core.receipt_pdf import render_receipt; pdf = render_receipt(["HostelSphere Pay", chr(0x092A), chr(0x0C95)]); assert pdf.count(b"/FontFile2") == 3'
     startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /healthz
     envVars:

@@ -221,7 +221,16 @@ The human approved G01–G03, the six-table design, the 38-endpoint baseline and
 - Students use SRN or USN or registered email. Staff and administrators use their IDs or registered emails with the existing account-type selector. Account changes and password resets revoke prior sessions. A password change requires the current password.
 - Staff contact the Admin for verified corrections outside HostelSphere. There are no invitations, external email flows or automatic approvals. The first Admin is provisioned interactively by an operator. Existing account IDs, credentials and allocations remain compatible. The authorized design now has seven domain tables and 44 versioned API pairs. See [ADR-005](docs/adr/ADR-005-administrator-account-management.md).
 
-## 14. Remaining implementation details
+## 14. Final UAT enhancement
+
+- Canonical hostels are Sharada Girls Hostel and Anuj Boys Hostel. Each retains 72 fixed configurable positions. Eight centralized department codes supply user-facing labels. Existing legacy assignments require an operator map.
+- Only the assigned warden may change the active academic year. Historical finance and attendance records remain unchanged. Human-facing times use Asia/Kolkata and AM/PM.
+- Attendance uses scheduled sessions and a single rotating common QR. A corrected effective record makes the student present for the institutional date. Pending and unrecorded are distinct from final absences. HOD sees their department across both hostels. Principal sees institutional aggregates.
+- HostelSphere Pay uses persistent orders with Demo UPI or QR checkout. Both methods update the same integer-paise fee ledger after explicit authorization. Receipts are marked as demonstrations.
+- Notice audiences may target the hostel or one department in that hostel. The AI receives fixed public topics, and human approval remains required.
+- Shared responsive components support role-specific dashboards and separate account editing, password reset and activation actions. Admin confirms their password before resetting another account.
+
+## 15. Remaining implementation details
 
 These implementation details await review.
 

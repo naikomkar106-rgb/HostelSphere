@@ -1,6 +1,7 @@
 """Versioned JSON authentication endpoints and protected Jinja2 pages."""
 
 from pathlib import Path
+from re import fullmatch
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Request
@@ -8,6 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from app.core.institution import DEPARTMENTS, HOSTELS, scope_label
 from app.core.auth_security import SESSION_COOKIE, SESSION_SECONDS
 from app.repositories.accounts import IdentifierKind
 from app.routers.auth_dependencies import (
@@ -19,6 +21,8 @@ from app.services.authorization import has_role
 api = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 pages = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "templates")
+templates.env.filters["scope_label"] = scope_label
+templates.env.globals["scope_labels"] = lambda: HOSTELS | DEPARTMENTS
 PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "same-origin"}
 PAGE_HEADERS = {
     **PRIVATE,
@@ -103,10 +107,12 @@ def homepage(request: Request) -> RedirectResponse:
 
 @pages.get("/login", response_class=HTMLResponse)
 def login_page(request: Request) -> Response:
+    target = request.query_params.get('next', '')
+    target = target if target == '/attendance' or fullmatch(r'/pay/checkout/[0-9a-f]{32}', target) else None
     session = authenticate_request(request)
     if session is not None:
-        return RedirectResponse(f"/home/{session.identity.role}", status_code=303, headers=PRIVATE)
-    return templates.TemplateResponse(request, "login.html", headers=PAGE_HEADERS)
+        return RedirectResponse(target or f"/home/{session.identity.role}", status_code=303, headers=PRIVATE)
+    return templates.TemplateResponse(request, "login.html", context={'next_path': target}, headers=PAGE_HEADERS)
 
 
 def render_landing(request: Request, role: Role | None = None) -> Response:

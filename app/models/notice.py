@@ -49,6 +49,7 @@ class Notice(IdentityTimestamp, Base):
     )
 
     hostel_code = mapped_column(String(32), nullable=False)
+    department_code = mapped_column(String(32), nullable=True)
     author_id = mapped_column(Integer, ForeignKey("users.id", name="fk_notices_author_id", ondelete="RESTRICT"), nullable=False)
     supersedes_id = mapped_column(Integer, ForeignKey("notices.id", name="fk_notices_supersedes_id", ondelete="RESTRICT"), nullable=True)
     title = mapped_column(String(200), nullable=False)

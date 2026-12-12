@@ -1,5 +1,20 @@
 # Inspection Records
 
+## Final QA inspection
+
+The targeted audit reproduced three application issues: Admin Cancel retains the unsaved name when reopening, the PDF visible text substitutes question marks for a Devanagari name while accessible text preserves it, and Warden mobile quick actions bottom-align unevenly when a label wraps. The correction backlog records steps, evidence and source locations. QA changes were confined to test harness and evidence; no product fixes were applied. [Defect backlog](../testing_evidence/final_qa/DEFECT_REPORT.md).
+
+## Final UAT static and rendered inspection
+
+- Payment writes check authenticated ownership and session version, lock the order and assessment, and retain the ledger's unique reference. Failed, cancelled and expired orders have no payment link. A valid pending order survives reloading the checkout. The QR uses the configured origin and an unpredictable reference with no personal or authentication information. One browser run identified the Pay Now readiness race. The DOM now disables checkout controls until they are wired.
+- Attendance checks scheduled opening and cutoff against UTC in the backend. Presence comes from effective records after corrections. Active or future sessions mark eligible non-present students as pending. A date without sessions is unrecorded. The scope of historical summaries is the current authorized active roster.
+- Only a native assigned warden can write the active year. A fresh hostel defaults to the academic year beginning in June. The daily scheduling form uses a range on one IST date.
+- Account search is server-side and bounded. Password reset validates the authenticated admin's password separately from a target account's new password. Status changes require an explicit browser confirmation.
+- The first browser run identified two stale assertions after visible copy changed. Exact navigation selectors and the year-range heading assertion were updated. No authorization or business assertion was bypassed.
+- Visual inspection used masked 320-pixel warden and mobile checkout screenshots and a wider checkout screenshot. The shared accessibility rules reserve states for navigation, reduced motion, keyboard focus and order results. Physical-device acceptance is still open.
+- Demo receipts use a built-in PDF font. Unicode is retained as accessible text, but some non-Latin names may render with replacement marks. The authenticated checkout keeps the original name visible.
+- The vendored jsQR decoder and license were verified by upstream Git blob hashes. Live Groq preflight stopped at transport failure. Manual fallback passed.
+
 ## Administrator and onboarding — static inspection
 
 - Inspected `app/routers/accounts.py`, `app/routers/auth_dependencies.py`, `app/repositories/accounts.py` and the domain actor checks. Admin operations preserve origin and CSRF checks, use exact allowlisted hostel scope and record the authenticated administrator. A warden cannot use Admin endpoints or register staff.
@@ -758,3 +773,8 @@ Final verification reported 186 pytest passes in 52.35 seconds and 10 Playwright
 - Agent verification: 192 regressions passed in 45.78 seconds. Ten headless Chromium workflows passed in 84.41 seconds. The Groq runner passed manual fallback and skipped nine live checks because GROQ_API_KEY was unset. A separate TCP-only connection check to api.groq.com received WinError 10013. No account-side availability or real generated text was observed.
 - Dependency checking passed with no declared version mismatches. The scoped exact-value and token-shape scan found no matches and verified .env ignore behavior using temporary Git metadata. There is no repository metadata in the project directory, so index and history scanning remain separate. Bandit is absent, the package installation attempt failed in the restricted environment, and no Bandit security result is claimed.
 - Offline PostgreSQL Alembic compilation passed through revision 0004_attendance_settings. The free Render Blueprint specifies an explicit startup command, disabled auto-deploy and the plain-text /healthz route. Static critical-field checks and health behavior tests passed. The YAML parser was absent in this environment, so no platform validation result is claimed. Confirmed 39 OpenAPI JSON pairs and six model tables. The retained SQLite digest matched before and after verification. Supabase, PostgreSQL transaction behavior, and hosted HTTPS remain unverified.
+
+
+## Final QA defect correction inspection
+
+Confirmed that opening account edits performs the existing authorized read and checks the selected account before showing values. Dialog close paths perform no write. Save refreshes the selected persisted response. The scoped navigation grid keeps the shared flex controls unchanged. Receipt shaping receives text via stdin and uses a fixed local script, bounded execution and bundled licensed fonts. The child is not given application environment secrets. Receipt authorization, transaction data and ledger separation were preserved and exercised. Production build now checks the font runtime without connecting to a database. Node is a runtime dependency, and unsupported glyphs cause a safe receipt error instead of substituted text. No new schema or access rules. Agent inspection and local evidence only.

@@ -31,6 +31,10 @@ class PasswordFields(Payload):
     confirmation: SecretStr = Field(max_length=256)
 
 
+class ResetPassword(PasswordFields):
+    administrator_password: SecretStr = Field(max_length=256)
+
+
 class SelfPassword(PasswordFields):
     current_password: SecretStr = Field(max_length=256)
 
@@ -96,8 +100,9 @@ def edit_account(request: Request, account_id: ResourceId, payload: AccountEdit,
 
 
 @api.put("/accounts/{account_id}/password", status_code=204, dependencies=[Depends(require_json)])
-def reset_password(request: Request, account_id: ResourceId, payload: PasswordFields, actor: Admin):
-    request.app.state.accounts.change_password(actor.identity, account_id, **password_args(payload))
+def reset_password(request: Request, account_id: ResourceId, payload: ResetPassword, actor: Admin):
+    request.app.state.accounts.change_password(actor.identity, account_id, **password_args(payload),
+                                               administrator=payload.administrator_password.get_secret_value())
     return Response(status_code=204, headers=PRIVATE)
 
 

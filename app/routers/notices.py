@@ -14,6 +14,7 @@ api = APIRouter(prefix="/api/v1/notices", tags=["notices"])
 pages = APIRouter(include_in_schema=False)
 Language = Literal["en", "hi", "mr", "kn"]
 State = Literal["draft", "published", "withdrawn"]
+Department = Annotated[str, StringConstraints(min_length=1, max_length=32)]
 Body = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000, pattern=r"^[^\x00]+$")]
 Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 
@@ -22,6 +23,7 @@ class NoticeDraft(Payload):
     title: Title
     body: Body
     language: Language
+    department_code: Department | None = None
     draft_token: Proof | None = None
 
 
@@ -29,12 +31,13 @@ class NoticeEdit(Payload):
     title: Title | None = None
     body: Body | None = None
     language: Language | None = None
+    department_code: Department | None = None
     draft_token: Proof | None = None
 
     @model_validator(mode="after")
     def require_content_change(self):
         fields = self.model_fields_set - {"draft_token"}
-        if not fields or any(getattr(self, field) is None for field in fields):
+        if not fields or any(getattr(self, field) is None for field in fields - {"department_code"}):
             raise ValueError("Supply at least one non-null notice field.")
         return self
 

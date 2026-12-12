@@ -6,12 +6,13 @@
   <title>Fees | HostelSphere</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
-  <script src="{{ url_for('static', path='js/fees.js') }}" defer></script>
+  {% include "institution_assets.html" %}
+<script src="{{ url_for('static', path='js/fees.js') }}" defer></script>
 </head>
 <body>
-<header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code }}</span></header>
-<main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
-  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code }} · <a href="/home">Change hostel</a></p>{% endif %}
+<header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code | scope_label }}</span>{% include "section_menu.html" %}</header>
+<main class="records-workspace" data-role="{{ identity.role }}" data-year="{{ active_year }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
+  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code | scope_label }} · <a href="/home">Change hostel</a></p>{% endif %}
   <h1>Hostel fees</h1>
   <p id="fee-feedback" role="status" aria-live="polite"></p>
   {% if identity.role == "warden" %}
@@ -30,7 +31,8 @@
     <dl class="records-controls">
       <div><dt>Hostel assessed</dt><dd id="fee-assessed">—</dd></div>
       <div><dt>Recorded payments</dt><dd id="fee-paid">—</dd></div>
-      <div><dt>Outstanding</dt><dd id="fee-balance">—</dd></div>
+      <div><dt>Outstanding</dt><dd id="fee-balance">—</dd></div><div><dt>Payment progress</dt><dd id="fee-collection"></dd></div>
+      <div><dt>Student payment status</dt><dd id="fee-totals"></dd></div>
     </dl>
   </section>
   {% else %}
@@ -38,7 +40,7 @@
   {% endif %}
   <section class="records-panel">
     <h2>{{ "Students" if identity.role == "warden" else "My assessments" }}</h2>
-    <div id="fee-list"></div>
+    <div id="fee-list" class="{{ 'fee-roster' if identity.role == 'warden' else 'fee-student-list' }}"></div>
     <button type="button" id="fee-more" hidden>Load more</button>
   </section>
   <section class="records-panel" id="fee-detail" hidden>
@@ -46,19 +48,14 @@
     <div id="fee-history"></div>
     <button type="button" id="fee-history-more" hidden>Load more payments</button>
     {% if identity.role == "student" %}
+    <p id="fee-balance-summary"></p><progress id="fee-progress" max="100" value="0" aria-label="Payment progress"></progress>
     <form class="records-controls" id="fee-pay" method="post">
       <div><label for="fee-amount">Amount in rupees</label><input id="fee-amount" inputmode="decimal" maxlength="10" placeholder="1000.00" required></div>
+      <button type="button" data-preset="500000">₹5,000</button><button type="button" data-preset="1000000">₹10,000</button>
       <button type="button" id="fee-full">Use full balance</button>
-      <button type="submit">Generate simulated UPI QR</button>
+      <button type="submit" value="demo_upi">Pay using Demo UPI</button>
+      <button type="submit" value="qr">QR Scan &amp; Pay</button>
     </form>
-    <section id="fee-simulation" hidden>
-      <h3>Simulated UPI payment</h3>
-      <p id="fee-intent-description"></p>
-      <img id="fee-qr" alt="Training-only simulated payment QR code" width="208" height="208">
-      <p>Confirm here to record a simulated payment. This QR cannot be used in banking apps.</p>
-      <button type="button" id="fee-confirm">Confirm simulated payment</button>
-    </section>
-    <p id="fee-receipt" role="status"></p>
     {% endif %}
   </section>
   <noscript>Enable JavaScript to view assessments and payment history.</noscript>

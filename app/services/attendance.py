@@ -1,7 +1,7 @@
 """Persisted attendance sessions, short-lived proofs and audit-safe check-ins."""
 
 from base64 import urlsafe_b64encode
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 from hmac import compare_digest, digest
 from math import asin, cos, isfinite, radians, sin, sqrt
 
@@ -10,6 +10,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.auth_security import LoginRateLimiter
 from app.core.qr import qr_image
+from app.core.institution import INDIA
+from app.repositories.hostel_settings import lock_hostel
 from app.models import HostelActivity
 from app.models.base import utc_now
 from app.repositories.attendance import AttendanceRecords
@@ -68,6 +70,8 @@ class AttendanceService(HostelOperations):
 
     @staticmethod
     def _require_open(item, now):
+        if item.closed_at is None and now < item.opened_at:
+            raise OperationProblem(409, "SESSION_NOT_STARTED", "This attendance session has not started.")
         if not session_open(item, now):
             raise OperationProblem(409, "SESSION_CLOSED", "This attendance session is closed.")
 
@@ -90,10 +94,11 @@ class AttendanceService(HostelOperations):
             rows = self.records_type(db).sessions_page(hostel, self.clock(), state, before, limit + 1)
             return self.page_result([session_view(row, actor.role == "warden") for row in rows], limit, scope)
 
-    def start(self, actor, duration, radius, latitude, longitude):
+    def start(self, actor, duration, radius, latitude, longitude, opened_at=None, closes_at=None):
         hostel = self.hostel(actor, "warden")
 
         def operation(records):
+            lock_hostel(records, hostel, 'attendance-schedule')
             lat, lon = latitude, longitude
             if lat is None and lon is None:
                 latest = records.latest_center(hostel)
@@ -103,9 +108,18 @@ class AttendanceService(HostelOperations):
             if lat is None or lon is None or not coordinates_valid(lat, lon):
                 raise OperationProblem(422, "GEOFENCE_INVALID", "Provide a valid pair of coordinates.")
             now = self.clock()
+            start = opened_at if opened_at is not None else now
+            end = closes_at if closes_at is not None else now + timedelta(minutes=duration)
+            if (not 1900 <= start.year < 9999 or not 1900 <= end.year < 9999
+                    or end <= now or not timedelta(minutes=1) <= end - start <= timedelta(days=1)
+                    or (opened_at is not None and (start.astimezone(INDIA).date() < now.astimezone(INDIA).date()
+                        or start.astimezone(INDIA).date() != end.astimezone(INDIA).date()))):
+                raise OperationProblem(422, "INVALID_SCHEDULE", "Choose a start and end on the same day, with a future closing time.")
+            if records.overlapping(hostel, start, end):
+                raise OperationProblem(409, "SCHEDULE_OVERLAP", "An attendance session already overlaps those times.")
             item = records.save(HostelActivity(
-                kind="session", hostel_code=hostel, actor_id=actor.id, opened_at=now,
-                closes_at=now + timedelta(minutes=duration), qr_expiry_seconds=QR_SECONDS,
+                kind="session", hostel_code=hostel, actor_id=actor.id, opened_at=start,
+                closes_at=end, qr_expiry_seconds=QR_SECONDS,
                 geofence_radius_m=radius, geofence_latitude=lat, geofence_longitude=lon,
             ))
             return session_view(item, True)
@@ -118,8 +132,8 @@ class AttendanceService(HostelOperations):
         def operation(records):
             item = self._event(records, hostel, session_id, "session", lock=True)
             now = self.clock()
-            self._require_open(item, now)
-            item.closed_at = now
+            if item.closed_at is None and now < item.closes_at:
+                item.closed_at = now
             return session_view(item, True)
 
         return self.write(actor, operation)
@@ -128,7 +142,7 @@ class AttendanceService(HostelOperations):
         key = f"{item.id}:{item.opened_at.isoformat()}".encode("ascii")
         return urlsafe_b64encode(digest(self.password_key, key, "sha256")).decode("ascii")[:12]
 
-    def issue(self, actor, session_id, credential):
+    def issue(self, actor, session_id, credential, scan_url=None):
         hostel = self.hostel(actor, "warden")
         with self.sessions() as db:
             item = self._event(self.records_type(db), hostel, session_id, "session")
@@ -141,24 +155,22 @@ class AttendanceService(HostelOperations):
             token = jwt.encode({"sid": item.id, "hostel": hostel, "exp": expiry.timestamp()},
                                self.qr_key, algorithm="HS256")
         try:
-            image = qr_image(token)
+            image = qr_image(scan_url + token if scan_url else token)
         except ModuleNotFoundError:
             raise OperationProblem(503, "QR_RENDER_UNAVAILABLE", "QR generation is not installed.") from None
         return {"qr_token": token, "expires_at": expiry, "qr_image": image}
 
-    def _verify_qr(self, item, token, now):
+    def _decode_qr(self, token):
         try:
             claims = jwt.decode(token, self.qr_key, algorithms=["HS256"],
                                 options={"require": ["sid", "hostel", "exp"], "verify_exp": False})
             expiry = claims["exp"]
-            if (claims["sid"] != item.id or claims["hostel"] != item.hostel_code
+            if (type(claims["sid"]) is not int or not isinstance(claims["hostel"], str)
                     or type(expiry) not in (int, float) or not isfinite(expiry)):
                 raise ValueError
         except (jwt.InvalidTokenError, TypeError, ValueError, OverflowError):
             raise OperationProblem(422, "QR_INVALID", "The QR token is invalid for this session.") from None
-        # Use sub-second timestamps and the same clock used for the session boundary.
-        if now.timestamp() >= expiry:
-            raise OperationProblem(410, "QR_EXPIRED", "The QR code expired. Scan the current one.")
+        return claims
 
     def _checkin(self, actor, session_id, student_id, method, verify):
         hostel = self.hostel(actor, "student" if method == "qr_gps" else "warden")
@@ -192,8 +204,16 @@ class AttendanceService(HostelOperations):
         if not coordinates_valid(latitude, longitude):
             raise OperationProblem(422, "LOCATION_INVALID", "Provide valid latitude and longitude.")
 
+        hostel = self.hostel(actor, "student")
+        claims = self._decode_qr(token)
+        if claims["hostel"] != hostel:
+            raise OperationProblem(403, "WRONG_HOSTEL", "This attendance QR is for a different hostel.")
+
         def verify(item, now):
-            self._verify_qr(item, token, now)
+            if claims["sid"] != item.id:
+                raise OperationProblem(422, "QR_INVALID", "This QR does not match the selected attendance session.")
+            if now.timestamp() >= claims["exp"]:
+                raise OperationProblem(410, "QR_EXPIRED", "The QR code expired. Scan the current one.")
             if distance_metres(*self._center(item), latitude, longitude) > item.geofence_radius_m:
                 raise OperationProblem(403, "OUTSIDE_GEOFENCE", "The reported location is outside the hostel geofence.")
 
@@ -240,12 +260,46 @@ class AttendanceService(HostelOperations):
                          "reason": correction.correction_reason, "created_at": correction.created_at}
                     )
             if roster:
+                session = self._event(records, actor.hostel_code, session_id, "session")
+                closed = session.closed_at is not None or self.clock() >= session.closes_at
                 checked = [{"student_id": sid, "usn": usn, "full_name": name,
-                            "present": aid is not None and effect != "void"}
-                           for sid, usn, name, aid, effect in records.roster(actor.hostel_code, session_id)]
+                            "present": aid is not None and effect != "void",
+                            "recorded_at": time if aid is not None and effect != "void" else None}
+                           for sid, usn, name, aid, effect, time in records.roster(actor.hostel_code, session_id)]
                 present = sum(row["present"] for row in checked)
-                page.update(roster=checked, summary={"present": present, "absent": len(checked) - present})
+                remaining = len(checked) - present
+                summary = {"present": present, "absent": remaining if closed else 0,
+                           "pending": 0 if closed else remaining}
+                page.update(roster=checked, summary=summary,
+                            closure={**summary, "closed": closed, "total": len(checked),
+                                     "percentage": round(100 * present / len(checked), 1) if checked else 0})
             return page
+
+    def daily(self, actor, day: date | None = None):
+        now = self.clock()
+        day = day or now.astimezone(INDIA).date()
+        if not 1900 <= day.year < 9999:
+            raise OperationProblem(422, "INVALID_DATE", "Select a valid attendance date.")
+        start = datetime.combine(day, time.min, INDIA)
+        with self.sessions() as db:
+            records = self.records_type(db)
+            rows = records.day(actor, start, start + timedelta(days=1), now)
+            dates = sorted({value.astimezone(INDIA).date() for value in records.recent_dates(actor)}, reverse=True)
+        counts = {status: sum(row["status"] == status for row in rows)
+                  for status in ("present", "absent", "pending", "unrecorded")}
+        return {"date": day, "available_dates": dates, "department": actor.department_code, "total": len(rows), **counts,
+                "percentage": round(100 * counts["present"] / len(rows), 1) if rows else 0,
+                "hostels": self.hostel_totals(rows) if actor.role == "principal" else {},
+                "students": [] if actor.role == "principal" else rows}
+
+    @staticmethod
+    def hostel_totals(rows):
+        result = {}
+        for row in rows:
+            counts = result.setdefault(row["hostel"], dict(total=0, present=0, absent=0, pending=0, unrecorded=0))
+            counts["total"] += 1
+            counts[row["status"]] += 1
+        return result
 
     def correct(self, actor, attendance_id, effect, reason):
         hostel = self.hostel(actor, "warden")

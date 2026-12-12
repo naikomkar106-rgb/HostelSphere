@@ -1,6 +1,104 @@
 # Deployment readiness
 
-The developer reported an existing Render deployment and Supabase schema revision 0004. The Admin release, production migration and hosted provisioning still require separate authorization. The free Render [Blueprint](../render.yaml) builds the Python app, leaves auto-deployment off, and points the platform health check at /healthz. That plain-text operator endpoint checks database connectivity without exposing connection details or adding a versioned JSON route. [Render Blueprint](https://render.com/docs/blueprint-spec) · [Render health checks](https://render.com/docs/health-checks)
+## Final UAT release on Render
+
+Production was previously reported at `0005_account_management` with five active accounts. Remote `main` already includes health compatibility commit `06151fd`. Confirm Render serves that release before migrating. Keep automatic deployment enabled. Verify the actual production revision privately at rollout time. The operator reported successful backup and restoration, a local PostgreSQL 0006 migration and a 12-field scope-map rehearsal. The free Blueprint uses an operator-run migration. [Render deploys](https://render.com/docs/deploys)
+
+### 1. Verify a backup
+
+Use a private production shell with the approved TLS URL and application settings. Configure private libpq services named `hostelsphere-production` and `hostelsphere-restore-check`. The latter must point to an empty disposable non-production database. Coordinate a quiet period for institutional writes. Rotate any credentials previously disclosed outside approved storage. A local scan cannot establish hosted credential history.
+
+~~~powershell
+$backup = Join-Path ([IO.Path]::GetTempPath()) ('hostelsphere-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.dump')
+pg_dump --no-password --format=custom --file=$backup --dbname='service=hostelsphere-production'
+pg_restore --list $backup
+pg_restore --exit-on-error --no-password --no-owner --no-privileges --dbname='service=hostelsphere-restore-check' $backup
+.\.venv\Scripts\python.exe -m alembic current
+~~~
+
+Check each exit code. Compare the restored schema, revision, five active accounts, account count and ledger counts privately. Do not print password hashes or place the backup in Git.
+
+### 2. Publish the health-only compatibility release
+
+First check `git fetch origin main` and `git merge-base --is-ancestor 06151fd origin/main`. If the compatibility commit is present, verify the matching Render deploy and continue to step 3. The following compatibility-only publication procedure applies only to a legacy branch that lacks the commit.
+
+~~~powershell
+$workspace = (Get-Location).Path
+$compat = Join-Path (Split-Path $workspace) 'HostelSphere-health-expansion'
+git fetch origin main
+git worktree add -b rollout/health-expansion $compat origin/main
+git -C $compat apply --check (Join-Path $workspace 'docs/deployment-expand-health.patch')
+git -C $compat apply (Join-Path $workspace 'docs/deployment-expand-health.patch')
+$blueprint = Join-Path $compat 'render.yaml'
+(Get-Content -Raw -LiteralPath $blueprint).Replace('autoDeployTrigger: "off"', 'autoDeployTrigger: commit') | Set-Content -LiteralPath $blueprint
+git -C $compat add -- app/main.py render.yaml
+git -C $compat diff --cached
+git -C $compat commit -m 'Accept additive HostelSphere schema during rollout'
+git -C $compat push origin HEAD:main
+~~~
+
+Wait for the compatibility deploy to be live and healthy. Include both the old codes and the canonical codes in Render's environment for the transition. Wait for any environment-triggered redeploy to become healthy. [Render Blueprint](https://render.com/docs/blueprint-spec)
+
+### 3. Apply additive migration and reviewed mapping
+
+Return to the UAT checkout. In the authorized private production shell, run the migration before pushing the new app. Revision 0006 creates two tables, adds a nullable notice field and adds a search index. It assigns no account scopes.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m alembic upgrade 0006_hostel_operations
+.\.venv\Scripts\python.exe -m alembic current
+$map = Join-Path ([IO.Path]::GetTempPath()) 'hostelsphere-scope-map.json'
+.\.venv\Scripts\python.exe -m app.map_hostel_scopes --from-environment --inventory | Set-Content -LiteralPath $map -Encoding UTF8
+~~~
+
+Fill each `to` value using independently verified institutional assignments. Canonical hostels are `SHARADA-GIRLS,ANUJ-BOYS`. Canonical departments are `CSE,CS-AI,CHEMICAL,MECHANICAL,CIVIL,EC,EE,BIOMEDICAL`. Map accounts, rooms and linked history consistently. Two conflicting room numbers or linked records require institutional review. Never infer an assignment from a name or demo code. Rehearse the same map against the migrated restore before allowing production execution.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m app.map_hostel_scopes --from-environment --map $map
+.\.venv\Scripts\python.exe -m app.map_hostel_scopes --from-environment --inventory
+~~~
+
+Confirm the target before entering the required phrase. Mapping enforces exact inventory coverage, unchanged protected account fields and matching linked hostel scopes in one transaction. Require empty inventory following the operation. Keep the map private and recheck it after the old workers drain. If newer legacy rows exist, verify and apply the additional assignments before reopening writes.
+
+### 4. Push the reviewed UAT release
+
+Set the final canonical allowlists in Render, retain HTTPS `AUTH_PUBLIC_ORIGIN`, and keep demo seeding disabled. Keep auto-deploy enabled. Review staged files carefully and resolve any rebase conflict in favor of the final app's 0006 readiness check. Never force-push.
+
+~~~powershell
+git switch -c rollout/final-uat
+git status --short
+git add -- .env.example render.yaml app migrations tests testing testing_evidence/REPORT.md docs engineering_log PROJECT_SPEC.md README.md
+$staged = git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR
+$unsafe = $staged | Where-Object {
+  $_ -ne '.env.example' -and $_ -match '(?i)(^|/)(\.env[^/]*|\.venv|venv|__pycache__|\.pytest_cache|\.auth|\.secrets)(/|$)|\.(env|key|pem|pfx|sql|bak|backup|dump|zip|log|db|sqlite3?)([.-]|$)|(^|/)(screenshots|qa_corrections|final_qa)(/|$)|^testing_evidence/(?!REPORT\.md$|GROQ_CUTOVER\.md$)|(^|/)(storage[-_]state|auth-state)[^/]*\.json$'
+}
+if ($unsafe) { $unsafe; throw 'Remove private artifacts from the staging area before continuing.' }
+.\.venv\Scripts\python.exe -B -m testing.security_review
+if ($LASTEXITCODE -ne 0) { throw 'Review failed. Stop before publishing.' }
+git diff --cached --check
+if ($LASTEXITCODE -ne 0) { throw 'Review the staged diff before publishing.' }
+git diff --cached --stat
+git commit -m 'Complete HostelSphere UAT release and sandbox checkout'
+git fetch origin main
+git rebase origin/main
+git push origin HEAD:main
+~~~
+
+The correction batch adds no Alembic revision. The final UAT release still requires 0006 and verified canonical scope mapping. The receipt renderer uses Node and bundled assets. The Blueprint runs a database-free PDF smoke test with Latin, Devanagari and Kannada data to verify the Render runtime has the required assets. [Render native runtimes](https://render.com/docs/native-runtimes)
+
+Watch Render through the new healthy release. Verify revision, role access, scope, physical-device attendance and supervised sandbox checkout on authorized hosted test identities. Avoid recording test payments against real students.
+
+~~~powershell
+Invoke-WebRequest -UseBasicParsing 'https://hostelsphere-wixt.onrender.com/healthz' | Select-Object StatusCode
+.\.venv\Scripts\python.exe -m app.map_hostel_scopes --from-environment --inventory
+~~~
+
+Resume ordinary writes after the old release drains and scope verification passes. A code rollback should use 0006-compatible code. Restoring a backup can discard payments and audit events written after the backup and requires operator reconciliation.
+
+## Historical deployment instructions
+
+The final UAT rollout above supersedes these initial deployment and Admin-provisioning steps for the existing hosted service.
+
+The developer reported an existing Render deployment and Supabase schema revision 0004. The Admin release, production migration and hosted provisioning still require separate authorization. The free Render [Blueprint](../render.yaml) builds the Python app, previously documented auto-deployment as off, and points the platform health check at /healthz. That plain-text operator endpoint checks database connectivity without exposing connection details or adding a versioned JSON route. [Render Blueprint](https://render.com/docs/blueprint-spec) · [Render health checks](https://render.com/docs/health-checks)
 
 ## Production environment
 
@@ -36,7 +134,7 @@ The production readiness check verifies both database connectivity and the expec
 
 ## Account management rollout
 
-1. Keep auto-deploy paused while staging this release. The operator reported that the deployed Render service currently auto-deploys on commits. Verify the live service setting separately from the Blueprint. Rotate any previously exposed database credentials, signing secret, AI keys or other access credentials before issuing hosted accounts. Refresh dependent service settings and check that the old secrets no longer authorize access.
+1. This historical sequence describes the 0005 account-management release. For the current release, follow the final UAT sequence above and keep auto-deploy enabled. The operator reported that the deployed Render service currently auto-deploys on commits. Verify the live service setting separately from the Blueprint. Rotate any previously exposed database credentials, signing secret, AI keys or other access credentials before issuing hosted accounts. Refresh dependent service settings and check that the old secrets no longer authorize access.
 2. Back up the target and verify recovery. In the reviewed release checkout, use a private production shell with the explicit TLS-enabled `DATABASE_URL`, expected `APP_ENV=production`, allowed hostel and department codes, and `ENABLE_DEMO_SEED=false`. Confirm the target and that Alembic reports `0004_attendance_settings` before migration. Run the upgrade before allowing the new app to start.
 
 ~~~powershell

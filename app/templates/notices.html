@@ -6,12 +6,13 @@
   <title>Notices | HostelSphere</title>
   <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/hostel_records.css') }}">
-  <script src="{{ url_for('static', path='js/notices.js') }}" defer></script>
+  {% include "institution_assets.html" %}
+<script src="{{ url_for('static', path='js/notices.js') }}" defer></script>
 </head>
 <body>
-<header class="masthead"><a href="/home">HostelSphere</a><span>{{ identity.hostel_code or identity.department_code or "Campus" }}</span></header>
+<header class="masthead"><a href="/home">HostelSphere</a><span>{{ (identity.hostel_code or identity.department_code) | scope_label or "Campus" }}</span>{% include "section_menu.html" %}</header>
 <main class="records-workspace" data-role="{{ identity.role }}" data-csrf="{{ csrf_token }}" data-hostel="{{ identity.hostel_code if identity.admin_scope else '' }}">
-  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code }} · <a href="/home">Change hostel</a></p>{% endif %}
+  {% if identity.admin_scope %}<p>Administrator · Hostel {{ identity.hostel_code | scope_label }} · <a href="/home">Change hostel</a></p>{% endif %}
   <h1>Notices</h1>
   <p id="notice-feedback" role="status" aria-live="polite"></p>
   {% if identity.role == "warden" %}
@@ -20,7 +21,8 @@
     <details id="notice-ai-panel">
       <summary>AI Generate Notice</summary>
       <label for="notice-ai-topic">Notice topic</label>
-      <input id="notice-ai-topic" maxlength="200" placeholder="For example, planned maintenance">
+      <input id="notice-ai-topic" maxlength="200" list="notice-topics" placeholder="For example, planned maintenance">
+      <datalist id="notice-topics"><option>Hostel maintenance</option><option>Water supply interruptions</option><option>Electricity interruptions</option><option>Room inspections</option><option>Fee reminders</option><option>Attendance instructions</option><option>Hostel rules</option><option>Holiday announcements</option><option>Mess announcements</option><option>General meetings</option><option>Cleanliness instructions</option><option>Safety announcements</option></datalist>
       <label for="notice-ai-detail">Important information</label>
       <textarea id="notice-ai-detail" rows="3" maxlength="4000"></textarea>
       <label for="notice-ai-tone">Tone</label>
@@ -36,6 +38,8 @@
     <form id="notice-editor" method="post">
       <label for="notice-title">Title</label>
       <input id="notice-title" maxlength="200" required>
+      <label for="notice-audience">Audience</label>
+      <select id="notice-audience"><option value="">All students in this hostel</option>{% for code in departments %}<option value="{{ code }}">{{ code | scope_label }}</option>{% endfor %}</select>
       <label for="notice-language">Language</label>
       <select id="notice-language">
         <option value="en">English</option><option value="hi">Hindi</option>
@@ -43,10 +47,12 @@
       </select>
       <label for="notice-body">Content</label>
       <textarea id="notice-body" rows="6" maxlength="12000" required></textarea>
+      <button type="button" id="preview-notice">Preview</button>
       <button type="submit" id="save-notice" disabled>Save draft</button>
       <button type="button" id="cancel-edit" hidden>Cancel edit</button>
     </form>
   </section>
+    <dialog id="notice-preview"><h2 id="notice-preview-title"></h2><p id="notice-preview-audience"></p><p id="notice-preview-body"></p><form method="dialog"><button>Back to editor</button></form></dialog>
   {% endif %}
   <section class="records-panel">
     <h2>{{ "Notice history" if identity.role == "warden" else "Published notices" }}</h2>

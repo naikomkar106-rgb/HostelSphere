@@ -1,6 +1,8 @@
 """Account administration queries and transactional locks."""
 
-from sqlalchemy import func, inspect, or_, select
+from sqlalchemy import and_, case, func, inspect, or_, select
+
+from app.core.institution import DEPARTMENTS, HOSTELS
 from sqlalchemy.orm import Session
 
 from app.models import AccountAudit, UserAccount
@@ -24,15 +26,28 @@ class AccountManagementRecords:
         return self.db.scalar(query)
 
     def search(self, search, filters, after, limit):
-        query = select(UserAccount).where(UserAccount.id > after)
+        user = UserAccount
+        query = select(user)
         for name, value in filters.items():
             if value is not None:
-                query = query.where(getattr(UserAccount, name) == value)
-        if search:
-            query = query.where(or_(*(column.icontains(search, autoescape=True) for column in (
-                UserAccount.full_name, UserAccount.email, UserAccount.usn, UserAccount.staff_id,
-            ))))
-        return self.db.scalars(query.order_by(UserAccount.id).limit(limit)).all()
+                query = query.where(getattr(user, name) == value)
+        if not search:
+            return self.db.scalars(query.where(user.id > after).order_by(user.id).limit(limit)).all()
+        identifiers = (user.email, user.usn, user.staff_id)
+        names = identifiers + (user.full_name, user.role, user.hostel_code, user.department_code)
+        term = search.casefold()
+        matching_hostels = [code for code, label in HOSTELS.items() if term in label.casefold()]
+        matching_departments = [code for code, label in DEPARTMENTS.items() if term in label.casefold()]
+        exact = or_(*(func.lower(column) == term for column in identifiers))
+        prefix = or_(*(column.istartswith(search, autoescape=True) for column in names))
+        rank = case((exact, 0), (prefix, 1), else_=2)
+        query = query.where(or_(*(column.icontains(search, autoescape=True) for column in names),
+                                user.hostel_code.in_(matching_hostels), user.department_code.in_(matching_departments)))
+        if after:
+            prior = self.db.scalar(select(rank).where(user.id == after))
+            if prior is not None:
+                query = query.where(or_(rank > prior, and_(rank == prior, user.id > after)))
+        return self.db.scalars(query.order_by(rank, user.id).limit(limit)).all()
 
     def active_admin_count(self):
         return self.db.scalar(select(func.count()).select_from(UserAccount).where(

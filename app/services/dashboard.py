@@ -1,5 +1,7 @@
 """Build presentation-safe dashboard snapshots including administrator totals."""
 
+from app.core.institution import institutional_year
+from app.repositories.hostel_settings import AcademicYears
 from app.core.room_layout import ROOM_POSITIONS
 from app.models.base import utc_now
 from app.repositories.dashboard import DashboardRecords
@@ -18,14 +20,18 @@ class DashboardService:
                 or actor.role == "hod" and not actor.department_code):
             raise OperationProblem(403, "ROLE_FORBIDDEN", "Access denied.")
         now = self.clock()
-        year = year if year is not None else now.year
         with self.sessions() as session:
+            default = institutional_year(now)
+            active = AcademicYears(session).years(self.hostels)
+            if year is None:
+                year = active.get(actor.hostel_code, default)
             records = DashboardRecords(session, actor)
             complaints = records.complaint_counts()
             data = {
                 "role": actor.role, "as_of": now,
                 "scope": {"hostel_code": actor.hostel_code, "department_code": actor.department_code},
                 "academic_year_start": year,
+                "active_academic_year": active.get(actor.hostel_code, default) if actor.hostel_code else None,
                 "metrics": {status: complaints.get(status, 0) for status in STATUSES},
                 "fees": records.fees(year),
             }
@@ -33,6 +39,9 @@ class DashboardService:
                 self._student(records, data)
             else:
                 self._staff(records, actor, data, now)
+            if actor.role in {"principal", "admin"}:
+                data["departments"] = records.departments()
+                data["notices"] = records.notices()
             if actor.role == "admin":
                 data["accounts"] = records.account_totals()
         return data
@@ -40,7 +49,9 @@ class DashboardService:
     @staticmethod
     def _student(records, data):
         person = records.profile()
-        data.update(profile={"full_name": person.full_name, "usn": person.usn}, room=None,
+        data.update(profile={"full_name": person.full_name, "usn": person.usn,
+                                     "preferred_room_type": person.preferred_room_type,
+                                     "confirmed_room_type": person.confirmed_room_type}, room=None,
                     notices=records.notices())
         data["metrics"]["present_records"] = records.attendance_history()
         if person.room_id is not None:
@@ -71,9 +82,11 @@ class DashboardService:
             latest = records.latest_session(hostel, now)
             if latest is not None:
                 present = records.present(latest.id)
+                active = latest.closed_at is None and latest.closes_at > now
+                remaining = student_count - present
                 attendance.append({"hostel_code": hostel, "session_id": latest.id, "opened_at": latest.opened_at,
-                                   "active": latest.closed_at is None and latest.closes_at > now,
-                                   "present": present, "absent": student_count - present})
+                                   "active": active, "present": present, "absent": 0 if active else remaining,
+                                   "pending": remaining if active else 0})
         data.update(occupancy=occupancy, attendance=attendance)
         for key in ("students", "allocated", "unallocated"):
             data["metrics"][key] = sum(row[key] for row in occupancy)
